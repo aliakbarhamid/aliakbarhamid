@@ -36,7 +36,7 @@ from pathlib import Path
 
 from fontTools import subset as ftsubset
 from fontTools.ttLib import TTFont
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -63,23 +63,23 @@ PROFILE = {
 }
 
 CHAT = [
-    ("q", "hey! who's this?"),
-    ("a", "Ali Akbar Hamid. Management consultant and digital transformation lead, 15+ years in."),
-    ("q", "what do you actually build?"),
-    ("a", "Platforms, web apps and automations: Habitrec, Bizomatic Author, Bizomatic Exams, Prosender."),
-    ("q", "and the background?"),
-    ("a", "MBA from Golden Gate University and CA Finalist. Projects for teams in India and Dubai, discovery to rollout."),
-    ("q", "what are you working on now?"),
+    ("q", "Hey! Quick intro?"),
+    ("a", "Hi, I’m Ali, a management consultant and digital transformation lead."),
+    ("q", "What do you build?"),
+    ("a", "Platforms and automations: Habitrec, Bizomatic Author & Exams, Prosender."),
+    ("q", "Tools you reach for?"),
+    ("a", "Next.js · TypeScript · n8n · Zoho · WordPress · Google Apps Script"),
+    ("q", "And right now?"),
     ("a", "Shipping Habitrec and wiring AI agents into everyday business workflows."),
 ]
 
 # three rings of the tech-stack card: (title, accent, simple-icons slugs)
 STACK = [
-    ("BUILD · web apps & platforms", "#FF8A3D",
+    ("BUILD · WEB APPS & PLATFORMS", "#FF8A3D",
      ["nextdotjs", "react", "typescript", "javascript", "nodedotjs", "tailwindcss", "postgresql", "prisma", "redis", "html5", "css", "php"]),
-    ("AUTOMATE · workflows, CRM & payments", "#FFD45C",
+    ("AUTOMATE · WORKFLOWS, CRM & PAYMENTS", "#FFD45C",
      ["n8n", "zapier", "make", "googleappsscript", "airtable", "googlesheets", "stripe", "razorpay", "zoho", "whatsapp", "calendly", "claude"]),
-    ("SHIP · CMS, data & infrastructure", "#8FD694",
+    ("SHIP · CMS, DATA & INFRASTRUCTURE", "#8FD694",
      ["wordpress", "woocommerce", "elementor", "framer", "python", "mysql", "docker", "nginx", "ubuntu", "github", "zoom", "vimeo"]),
 ]
 ORBIT = ["nextdotjs", "typescript", "postgresql", "n8n", "python", "wordpress", "zapier", "docker"]
@@ -101,10 +101,10 @@ PROJECTS = [
 
 # résumé numbers (the competitive-programming slot of the template: I don't do coding contests, so it shows impact)
 IMPACT = [
-    {"value": "15+", "label": "Years of experience", "note": "Consulting, audit & digital services", "bar": 1.0, "bar_label": "2013 to today", "glyph": "calendar"},
-    {"value": "30%", "label": "Operational efficiency", "note": "Winnerz Edusystems · operations & planning", "bar": 0.30, "bar_label": "+30%", "glyph": "gauge"},
-    {"value": "50%", "label": "Consultancy growth", "note": "Skypath Consultancy · research & segmentation", "bar": 0.50, "bar_label": "+50%", "glyph": "growth"},
-    {"value": "35%", "label": "Client base expanded", "note": "Skypath Consultancy · client growth strategy", "bar": 0.35, "bar_label": "+35%", "glyph": "users"},
+    {"value": "15+", "name": "Experience", "note": "years in consulting & digital", "bar": .75, "glyph": "calendar"},
+    {"value": "30%", "name": "Efficiency", "note": "operations · Winnerz Edusystems", "bar": .30, "glyph": "gauge"},
+    {"value": "50%", "name": "Growth", "note": "consultancy growth · Skypath", "bar": .50, "glyph": "growth"},
+    {"value": "35%", "name": "Clients", "note": "client base · Skypath", "bar": .35, "glyph": "users"},
 ]
 
 LINKS = [
@@ -120,7 +120,8 @@ FOOTER = "Thanks for stopping by — let's build something that scales."
 
 # ------------------------------------------------------------------------------------------------ palette
 BG, BORDER, PANEL, PANEL2 = "#0F1012", "#26292E", "#16181B", "#1D2024"
-TEXT, MUTED, DIM = "#F3EEE6", "#A29C94", "#6E6A64"
+TEXT, MUTED, DIM = "#F3EEE6", "#A29C94", "#5E5A55"
+BG2 = "#17191C"
 TANGERINE, BUTTER, SAGE, BLUSH = "#FF8A3D", "#FFD45C", "#8FD694", "#FF9EB1"
 INK = "#14110F"  # dark text on the solid-colour cards
 HEAT = ["#1C1E22", "#2E4429", "#4C7A38", "#8FD694", "#FFD45C", "#FF8A3D"]
@@ -430,7 +431,7 @@ query($login:String!, $after:String) {
     issues { totalCount }
     repositories(first:100, after:$after, ownerAffiliations:OWNER, isFork:false) {
       totalCount pageInfo { hasNextPage endCursor }
-      nodes { name stargazerCount languages(first:12, orderBy:{field:SIZE, direction:DESC}) { edges { size node { name } } } }
+      nodes { name stargazerCount languages(first:12, orderBy:{field:SIZE, direction:DESC}) { edges { size node { name color } } } }
     }
   }
 }"""
@@ -483,7 +484,7 @@ def fetch_github() -> dict:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token or FORCE_SAMPLE:
         raise RuntimeError("no token")
-    repos, stars, langs, after = [], 0, defaultdict(int), None
+    repos, stars, langs, colors, after = [], 0, defaultdict(int), {}, None
     while True:
         u = gql(token, QUERY, {"login": USER, "after": after})["user"]
         r = u["repositories"]
@@ -492,6 +493,7 @@ def fetch_github() -> dict:
             stars += n["stargazerCount"]
             for e in n["languages"]["edges"]:
                 langs[e["node"]["name"]] += e["size"]
+                colors[e["node"]["name"]] = e["node"]["color"]
         if not r["pageInfo"]["hasNextPage"]:
             break
         after = r["pageInfo"]["endCursor"]
@@ -508,7 +510,7 @@ def fetch_github() -> dict:
         "calendar": cal, "calendar_source": source, "commits": commits,
         "prs": u["pullRequests"]["totalCount"], "issues": u["issues"]["totalCount"], "stars": stars,
         "followers": u["followers"]["totalCount"], "repos": r["totalCount"], "contributed": u["repositoriesContributedTo"]["totalCount"],
-        "created": created, "years": (TODAY - created).days / 365.25, "languages": dict(langs), "avatar_url": u["avatarUrl"],
+        "created": created, "years": (TODAY - created).days / 365.25, "languages": dict(langs), "lang_colors": colors, "avatar_url": u["avatarUrl"],
     }
 
 
@@ -526,6 +528,7 @@ def sample_github() -> dict:
         "calendar": cal, "calendar_source": "sample", "commits": cal["total"], "prs": 47, "issues": 12, "stars": 18,
         "followers": 24, "repos": 9, "contributed": 4, "created": dt.date(2024, 2, 27), "years": (TODAY - dt.date(2024, 2, 27)).days / 365.25,
         "languages": {"TypeScript": 9300000, "JavaScript": 700000, "CSS": 450000, "Shell": 160000, "HTML": 160000, "Python": 72000},
+        "lang_colors": {**LANG_COLORS, "Shell": "#89e051"},
         "avatar_url": f"https://avatars.githubusercontent.com/{USER}?s=460",
     }
 
@@ -552,27 +555,13 @@ def fetch_achievements() -> list:
 
 
 def load_avatar(url: str):
-    """(tiles, photo_b64): ~450 colour tiles sampled from the photo, plus the photo itself as a small JPEG"""
+    """the profile photo as a 440px square (a neutral placeholder if it can't be fetched)"""
     try:
         img = Image.open(io.BytesIO(http_get(url))).convert("RGB")
     except Exception:
-        img = Image.new("RGB", (460, 460), (40, 42, 46))
-    img = img.resize((236, 236), Image.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=84, optimize=True, progressive=True)
-    photo = base64.b64encode(buf.getvalue()).decode()
-    step, r = 10.6, 118
-    tiles, n = [], int(r // step) + 1
-    small = img.resize((47, 47), Image.BOX)
-    for gy in range(-n, n + 1):
-        for gx in range(-n, n + 1):
-            cx, cy = (gx + 0.5) * step, (gy + 0.5) * step
-            if math.hypot(cx, cy) > r - step * 0.25:
-                continue
-            px, py = (cx + r) / (2 * r) * 46, (cy + r) / (2 * r) * 46
-            rgb = small.getpixel((min(46, max(0, int(px))), min(46, max(0, int(py)))))
-            tiles.append((cx - step / 2, cy - step / 2, step, "#%02X%02X%02X" % rgb))
-    return tiles, photo
+        return Image.new("RGB", (440, 440), (40, 42, 46))
+    side = min(img.size)
+    return ImageOps.fit(img, (side, side)).resize((440, 440), Image.LANCZOS)
 
 
 def stats_rank(d: dict) -> tuple:
@@ -705,397 +694,398 @@ def typewriter(c: Card, p: str, x: float, y: float, lines: list, key: str, size:
 
 BLINK = "@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.mo .blink{animation:blink 1s steps(1) infinite}"
 
+# entrance and idle motion shared by the cards; scoped to the animated copy (.mo) so the reduced-motion copy stays still
+BASE_CSS = (
+    "@keyframes rise{from{opacity:0;transform:translateY(16px)}}.mo .rise{animation:rise .9s cubic-bezier(.16,1,.3,1) both}"
+    "@keyframes fade{from{opacity:0}}.mo .fade{animation:fade 1s ease both}"
+    "@keyframes pop{from{opacity:0;transform:scale(.3)}}"
+    ".mo .pop{transform-box:fill-box;transform-origin:center;animation:pop .7s cubic-bezier(.34,1.56,.64,1) both}"
+    "@keyframes breathe{50%{opacity:.35}}.mo .breathe{animation:breathe 2.4s ease-in-out infinite}"
+    "@keyframes grow{from{transform:scaleX(0)}}"
+    ".mo .grow{transform-box:fill-box;transform-origin:left;animation:grow 1.3s cubic-bezier(.16,1,.3,1) both}"
+    "@keyframes shine{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(220%)}}.mo .shine{animation:shine 6s ease-in-out infinite}"
+    + BLINK
+)
+
+
+def shade(c: str, f: float) -> str:
+    """f < 1 darkens, f > 1 lightens toward white"""
+    c = _hex6(c)
+    v = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    v = [min(255, int(x * f)) if f <= 1 else int(x + (255 - x) * (f - 1)) for x in v]
+    return "#" + "".join(f"{x:02X}" for x in v)
+
+
+def lum(c: str) -> float:
+    """perceived lightness 0..1 (plain sRGB weights)"""
+    c = _hex6(c)
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def poly(pts) -> str:
+    return "M" + "L".join(f"{f2(x)} {f2(y)}" for x, y in pts) + "Z"
+
+
+def dl(t: float) -> str:
+    return f' style="animation-delay:{f2(t)}s"'
+
+
+def md(d) -> str:
+    return d.strftime("%b %d") if d else "—"
+
+
+def chip_icon(slug: str, x: float, y: float, size: float) -> str:
+    """brand mark that stays visible on a dark chip (near-black marks are drawn in the text colour)"""
+    ic = ICONS.get(slug, {})
+    dark = "path" in ic and lum(ic.get("hex", "#888888")) < .18
+    return icon(slug, x, y, size, TEXT if dark else None)
+
+
+def jpeg_b64(img, size: int, quality: int = 86) -> str:
+    buf = io.BytesIO()
+    img.resize((size, size), Image.LANCZOS).save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def shell(c: Card, p: str, title: str = "", sub: str = "") -> str:
+    """soft top glow, the title at the top left and a small caps label at the top right"""
+    o = (f'<defs><linearGradient id="{p}tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".045"/>'
+         f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>'
+         f'<rect x="1" y="1" width="{c.w - 2}" height="80" rx="18" fill="url(#{p}tg)" opacity=".5"/>')
+    if title:
+        o += c.t(32, 48, title, "b7", 21, TEXT, cls="fade")
+    if sub:
+        o += c.t(c.w - 32, 47, sub, "mono", 11.5, DIM, "end", cls="fade", ls=1)
+    return o
+
+
+def sample_note(c: Card, y: float = 0) -> str:
+    if not c.sample:
+        return ""
+    return c.t(c.w - 32, y or c.h - 12, "sample data · the GitHub Action fills in the real numbers", "mono", 9, BLUSH, "end")
+
 
 # ------------------------------------------------------------------------------------------------ 1 header
 def card_header(d: dict) -> str:
-    c = Card("header", W, 440, f"{PROFILE['name']} on GitHub", "Avatar mosaic with a contribution halo and orbiting tools; name, roles and headline stats.")
+    H = 560
+    c = Card("header", W, H, f"{PROFILE['name']} on GitHub",
+             "Photo that assembles itself from pixel tiles, ringed by a year of weekly activity and orbiting tools; name, roles and headline stats.")
     c.sample = d["sample"]
-    tiles, photo = d["avatar"]
-    CX, CY, R = 222, 220, 118
+    img = d["avatar"]
+    photo = jpeg_b64(img, 440)
+    CX, CY, R, LOOP, N = 300, 288, 150, 14, 24
+    cell = 2 * R / N
+    small = img.resize((N, N), Image.BOX)
+    rnd = random.Random(9)
+    tiles = []
+    for j in range(N):
+        for i in range(N):
+            x, y = CX - R + i * cell, CY - R + j * cell
+            dc = math.hypot(x + cell / 2 - CX, y + cell / 2 - CY)
+            if dc > R - 1:
+                continue
+            rgb = small.getpixel((i, j))
+            ang = math.atan2(y - CY, x - CX) + rnd.uniform(-.6, .6)
+            dist = rnd.uniform(160, 420)
+            tiles.append(f'<rect class="px" x="{f2(x + .7)}" y="{f2(y + .7)}" width="{f2(cell - 1.4)}" height="{f2(cell - 1.4)}" rx="2" '
+                         f'fill="#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}" style="--dx:{dist * math.cos(ang):.0f}px;--dy:{dist * math.sin(ang):.0f}px;'
+                         f'--r:{rnd.uniform(-220, 220):.0f}deg;animation-delay:{f2(dc / R * .7 + rnd.uniform(0, .25))}s"/>')
     weeks = weekly(d["calendar"], 52)
-    wmax = max(weeks) if weeks and max(weeks) else 0
-    rnd = random.Random(11)
-    tile_style = []
-    for i, _ in enumerate(tiles):
-        a = rnd.uniform(0, 2 * math.pi)
-        dist = rnd.uniform(140, 320)
-        tile_style.append((f2(math.cos(a) * dist), f2(math.sin(a) * dist), rnd.randint(-220, 220), f2(rnd.uniform(0, .7))))
-    X0 = 478
+    wmax = max(weeks) if weeks and max(weeks) else 1
+    RO, X0 = R + 82, 610
+    name_size = 70
+    while tw(PROFILE["name"], "b8", name_size, -2.5) > W - 60 - X0 and name_size > 40:
+        name_size -= 2
+    stats = [(d["followers"], "followers"), (d["stars"], "stars"), (d["repos"], "repositories"), (d["calendar"]["total"], f"{unit(d)} / yr")]
 
     def build(static, p):
-        o = [f'<defs><clipPath id="{p}av"><circle cx="{CX}" cy="{CY}" r="{R}"/></clipPath>'
+        o = [f'<defs><clipPath id="{p}pc"><circle cx="{CX}" cy="{CY}" r="{R}"/></clipPath>'
              f'<linearGradient id="{p}ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TANGERINE}"/>'
              f'<stop offset=".5" stop-color="{BUTTER}"/><stop offset="1" stop-color="{SAGE}"/></linearGradient>'
-             f'<linearGradient id="{p}scan" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
-             f'<stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-             f'<radialGradient id="{p}glow"><stop offset=".55" stop-color="{TANGERINE}" stop-opacity=".16"/><stop offset="1" stop-color="{TANGERINE}" stop-opacity="0"/></radialGradient></defs>']
-        o.append(f'<circle cx="{CX}" cy="{CY}" r="210" fill="url(#{p}glow)"/>')
-        o.append(f'<circle cx="{CX}" cy="{CY}" r="192" stroke="{BORDER}" stroke-width="1.4" stroke-dasharray="3 7"/>')
-        # halo: one bar per week, heat-coloured
-        for i, v in enumerate(weeks):
-            ln = 5 + (24 * v / wmax if wmax else 0)
-            col = HEAT[heat_level(v, wmax)] if v else "#2A2D33"
-            a = i / len(weeks) * 360
-            cls = "" if static else f' class="hb" style="animation-delay:{f2(i * .045)}s"'
-            o.append(f'<g transform="rotate({f2(a)} {CX} {CY})"><rect x="{CX - 2}" y="{f2(CY - 148 - ln)}" width="4" height="{f2(ln)}" rx="2" fill="{col}"{cls}/></g>')
-        o.append(f'<g class="{"" if static else "ring"}"><circle cx="{CX}" cy="{CY}" r="133" stroke="url(#{p}ring)" stroke-width="5" stroke-dasharray="64 6 30 6"/></g>')
-        o.append(f'<circle cx="{CX}" cy="{CY}" r="{R + 3}" fill="{PANEL}"/>')
-        img = f'<image href="data:image/jpeg;base64,{photo}" x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{2 * R}" clip-path="url(#{p}av)"'
+             f'<radialGradient id="{p}glow"><stop offset="0" stop-color="{TANGERINE}" stop-opacity=".28"/>'
+             f'<stop offset="1" stop-color="{TANGERINE}" stop-opacity="0"/></radialGradient>'
+             f'<linearGradient id="{p}scan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+             f'<stop offset=".9" stop-color="{BUTTER}" stop-opacity=".25"/><stop offset="1" stop-color="#fff" stop-opacity=".8"/></linearGradient></defs>',
+             shell(c, p),
+             f'<circle cx="{CX}" cy="{CY}" r="{R + 120}" fill="url(#{p}glow)"/>']
+        # orbit: a dashed track of tools; the ring turns slowly while each tool stays upright
+        orb = [f'<circle cx="{CX}" cy="{CY}" r="{RO}" stroke="{BORDER}" stroke-dasharray="2 7"/>']
+        for k, slug in enumerate(ORBIT):
+            a = math.radians(-90 + k * 360 / len(ORBIT) + 22)
+            x, y = CX + RO * math.cos(a), CY + RO * math.sin(a)
+            upright = "" if static else '<animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="60s" repeatCount="indefinite"/>'
+            orb.append(f'<g transform="translate({f2(x)} {f2(y)})"><g>{upright}<circle r="23" fill="{BG2}" stroke="{BORDER}"/>'
+                       f'{chip_icon(slug, -11, -11, 22)}</g></g>')
+        turn = "" if static else f'<animateTransform attributeName="transform" type="rotate" from="0 {CX} {CY}" to="360 {CX} {CY}" dur="60s" repeatCount="indefinite"/>'
+        o.append("<g>" + turn + "".join(orb) + "</g>")
+        # halo: one bar per week of the last year, longer and warmer for busier weeks
+        for k, v in enumerate(weeks):
+            lvl = 0 if v == 0 else min(5, 1 + int(v / wmax * 4.999))
+            fill = HEAT[lvl] if lvl else "#2A2D32"
+            o.append(f'<g transform="rotate({f2(-90 + k * 360 / len(weeks))} {CX} {CY})"><rect class="bar" x="{CX + R + 20}" y="{CY - 4}" '
+                     f'width="{f2(8 + 30 * v / wmax)}" height="8" rx="3" fill="{fill}"{dl(.6 + k * .02)}/></g>')
+        o.append(f'<circle cx="{CX}" cy="{CY}" r="{R}" fill="{BG2}"/>')
+        image = (f'<image href="data:image/jpeg;base64,{photo}" x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{2 * R}" '
+                 f'clip-path="url(#{p}pc)" preserveAspectRatio="xMidYMid slice"/>')
         if static:
-            o.append(img + "/>")
+            o.append(image)
         else:
-            g = [f'<g transform="translate({CX} {CY})">']
-            for (x, y, s, col), (dx, dy, r, dl) in zip(tiles, tile_style):
-                g.append(f'<rect class="tl" x="{f2(x)}" y="{f2(y)}" width="{f2(s - .6)}" height="{f2(s - .6)}" rx="1.6" fill="{col}" '
-                         f'style="--dx:{dx}px;--dy:{dy}px;--r:{r}deg;animation-delay:{dl}s"/>')
-            g.append("</g>")
-            o.append("".join(g))
-            o.append(img + ' class="ph"/>')
-            o.append(f'<g clip-path="url(#{p}av)"><rect class="scan" x="{CX - R - 70}" y="{CY - R}" width="70" height="{2 * R}" fill="url(#{p}scan)"/></g>')
-        # orbiting tools
-        orb = [f'<g class="{"" if static else "orb"}">']
-        for i, slug in enumerate(ORBIT):
-            a = i / len(ORBIT) * 2 * math.pi - math.pi / 2
-            x, y = CX + 192 * math.cos(a), CY + 192 * math.sin(a)
-            col = readable_on(brand(slug), PANEL, 3.2) if luminance(brand(slug)) < 0.06 else brand(slug)
-            col = "#F3EEE6" if brand(slug) in ("#000000", "#181717") else col
-            inner = (f'<circle cx="{f2(x)}" cy="{f2(y)}" r="19" fill="{PANEL}" stroke="{BORDER}"/>' + icon(slug, x - 10, y - 10, 20, col))
-            orb.append(f'<g class="{"" if static else "orbi"}">{inner}</g>')
-        orb.append("</g>")
-        o.append("".join(orb))
-        # status bubble
-        sw = tw(PROFILE["status"], "mono", 12.5) + 40
-        bx, by = CX + 52, CY + 92
-        o.append(f'<g class="{"" if static else "bub"}"><rect x="{bx}" y="{by}" width="{f2(sw)}" height="30" rx="15" fill="{PANEL2}" stroke="{BORDER}"/>'
-                 f'<circle cx="{bx + 16}" cy="{by + 15}" r="4.5" fill="{SAGE}"/>'
-                 f'<circle class="{"" if static else "ping"}" cx="{bx + 16}" cy="{by + 15}" r="4.5" fill="none" stroke="{SAGE}"/>'
-                 + c.t(bx + 28, by + 19.5, PROFILE["status"], "mono", 12.5, TEXT) + "</g>")
+            o.append(f'<g class="photo">{image}<g clip-path="url(#{p}pc)"><rect class="scan" x="{CX - R}" y="{CY - R - 60}" '
+                     f'width="{2 * R}" height="60" fill="url(#{p}scan)"/></g></g>')
+            o.append("".join(tiles))
+        circ = 2 * math.pi * (R + 7)
+        o.append(f'<circle cx="{CX}" cy="{CY}" r="{R + 7}" stroke="url(#{p}ring)" stroke-width="4" class="ringspin" '
+                 f'stroke-dasharray="{circ * .78:.0f} {circ * .22:.0f}" stroke-linecap="round"/>')
+        sx, sy = round(CX + R * .72), round(CY + R * .72)
+        o.append(f'<g class="pop"{dl(1.4)}><circle cx="{sx}" cy="{sy}" r="26" fill="{BG2}" stroke="{BG}" stroke-width="4"/>'
+                 f'<circle cx="{sx}" cy="{sy}" r="12" stroke="{TANGERINE}" stroke-width="3"/>'
+                 f'<circle cx="{sx}" cy="{sy}" r="4" fill="{TANGERINE}" class="breathe"/></g>')
         # right column
-        y = 92
         x = X0
-        o.append(c.t(x, y, "~/github", "mono", 17, SAGE) + c.t(x + tw("~/github ", "mono", 17), y, "$", "mono", 17, MUTED)
-                 + c.t(x + tw("~/github $ ", "mono", 17), y, "whoami", "mono", 17, TEXT))
-        o.append(c.t(x - 3, 168, PROFILE["name"], "b8", 70, TEXT, ls=-2.2))
-        o.append(c.t(x, 216, "›", "mono", 22, TANGERINE))
-        o.append(typewriter(c, p, x + tw("› ", "mono", 22), 216, PROFILE["roles"], "mono", 22, TEXT, TANGERINE, static))
-        for i, (g, line, col) in enumerate([("pin", PROFILE["location"], TANGERINE), ("cap", PROFILE["college"], BUTTER), ("spark", PROFILE["learning"], SAGE)]):
-            yy = 262 + i * 30
-            o.append(glyph(g, x, yy - 14, 18, col) + c.t(x + 28, yy, line, "mono", 15, MUTED))
-        stats = [(fmt_num(d["followers"]), "followers"), (fmt_num(d["stars"]), "stars"), (fmt_num(d["repos"]), "repositories"),
-                 (fmt_num(d["calendar"]["total"]), f"{unit(d)} · 1y")]
-        sx = x
-        for i, (v, label) in enumerate(stats):
-            cls = "" if static else f' class="pop" style="animation-delay:{f2(.25 + i * .12)}s"'
-            o.append(f"<g{cls}>" + c.t(sx, 384, v, "b7", 34, TEXT, ls=-0.8) + c.t(sx, 408, label, "mono", 12.5, MUTED) + "</g>")
-            sx += max(tw(v, "b7", 34), tw(label, "mono", 12.5)) + 46
-            if i < len(stats) - 1:
-                o.append(f'<rect x="{f2(sx - 24)}" y="356" width="1" height="54" fill="{BORDER}"/>')
-        o.append(c.sample_tag(W - 28, 40))
+        w1 = tw("~/github ", "mono", 15)
+        o.append('<g class="rise">' + c.t(x, 132, "~/github ", "mono", 15, MUTED) + c.t(x + w1, 132, "$", "mono", 15, SAGE)
+                 + c.t(x + w1 + tw("$ ", "mono", 15), 132, "whoami", "mono", 15, MUTED) + "</g>")
+        o.append(c.t(x - 3, 212, PROFILE["name"], "b8", name_size, TEXT, cls="rise", attrs=dl(.15), ls=-2.5))
+        o.append(typewriter(c, p, x, 262, PROFILE["roles"], "mono", 22, BUTTER, TANGERINE, static, each=3.5))
+        for k, (g, line, col) in enumerate([("pin", PROFILE["location"], TANGERINE), ("cap", PROFILE["college"], BUTTER),
+                                            ("spark", PROFILE["learning"], SAGE)]):
+            y = 322 + k * 34
+            o.append(f'<g class="rise"{dl(.4 + k * .08)}>' + glyph(g, x, y - 16, 20, col, 1.8) + c.t(x + 30, y, line, "b5", 17, MUTED) + "</g>")
+        o.append(f'<rect x="{x}" y="420" width="{W - 60 - x}" height="1" fill="{BORDER}"/>')
+        for k, (v, lab) in enumerate(stats):
+            o.append(f'<g class="rise"{dl(.7 + k * .08)}>' + c.t(x, 472, f"{v:,}", "b8", 34, TEXT, ls=-1) + c.t(x, 496, lab, "mono", 12, DIM) + "</g>")
+            x += max(tw(f"{v:,}", "b8", 34, -1), tw(lab, "mono", 12)) + 44
+        o.append(sample_note(c, H - 22))
         return "".join(o)
 
-    css = (BLINK
-           + "@keyframes tl{0%{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.2);opacity:0}"
-             "15%,80%{transform:none;opacity:1}93%,100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.2);opacity:0}}"
-           ".mo .tl{transform-box:fill-box;transform-origin:center;animation:tl 14s cubic-bezier(.2,.75,.25,1) infinite}"
-           + kf("ph", {0: "opacity:0", 30: "opacity:0", 38: "opacity:1", 72: "opacity:1", 78: "opacity:0", 100: "opacity:0"})
-           + ".mo .ph{animation:ph 14s ease-in-out infinite}"
-           + kf("scan", {0: "transform:translateX(0);opacity:0", 44: "transform:translateX(0);opacity:0", 46: "opacity:1",
-                         60: "transform:translateX(306px);opacity:1", 62: "transform:translateX(306px);opacity:0", 100: "transform:translateX(306px);opacity:0"})
-           + ".mo .scan{animation:scan 14s ease-in-out infinite}"
-           "@keyframes spin{to{transform:rotate(360deg)}}@keyframes unspin{to{transform:rotate(-360deg)}}"
-           f".mo .ring{{transform-origin:{CX}px {CY}px;animation:spin 12s linear infinite}}"
-           f".mo .orb{{transform-origin:{CX}px {CY}px;animation:spin 60s linear infinite}}"
-           ".mo .orbi{transform-box:fill-box;transform-origin:center;animation:unspin 60s linear infinite}"
-           "@keyframes hb{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.45)}}"
-           ".mo .hb{transform-box:fill-box;transform-origin:50% 100%;animation:hb 2.6s ease-in-out infinite}"
-           "@keyframes ping{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}"
-           ".mo .ping{transform-box:fill-box;transform-origin:center;animation:ping 1.8s ease-out infinite}"
-           "@keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}"
-           ".mo .pop{animation:pop .7s cubic-bezier(.2,.75,.25,1) both}"
-           "@keyframes bub{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}.mo .bub{animation:bub 3.4s ease-in-out infinite}")
+    css = (BASE_CSS
+           + "@keyframes bar{from{transform:scaleX(0)}}"
+             ".mo .bar{transform-box:fill-box;transform-origin:left center;animation:bar 1s cubic-bezier(.34,1.56,.64,1) both}"
+           + f".mo .px{{opacity:0;transform-box:fill-box;transform-origin:center;animation:px {LOOP}s cubic-bezier(.2,.8,.2,1) infinite}}"
+             "@keyframes px{0%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.2)}3%{opacity:1}"
+             "17%{opacity:1;transform:none}27%{opacity:1;transform:none}33%,84%{opacity:0;transform:none}88%{opacity:1;transform:none}"
+             "92%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.2)}}"
+           + f".mo .photo{{animation:photo {LOOP}s ease infinite}}@keyframes photo{{0%,22%{{opacity:0}}31%,85%{{opacity:1}}89%,100%{{opacity:0}}}}"
+           + f".mo .scan{{animation:scan {LOOP}s linear infinite}}@keyframes scan{{0%,33%{{transform:translateY(0);opacity:0}}34%{{opacity:1}}"
+             f"50%{{transform:translateY({2 * R + 60}px);opacity:1}}51%,100%{{opacity:0}}}}"
+           + f".mo .ringspin{{transform-box:view-box;transform-origin:{CX}px {CY}px;animation:rs 9s linear infinite}}@keyframes rs{{to{{transform:rotate(360deg)}}}}")
     return c.render(build, css)
 
 
 # ------------------------------------------------------------------------------------------------ 2 about (chat)
 def card_about(d: dict) -> str:
-    _, photo = d["avatar"]
-    PAD_X, LH, FS, MAXW = 18, 25, 17, 560
-    layout, y = [], 118
+    mini = jpeg_b64(d["avatar"], 96, 84)
+    LOOP = 22.0
+    layout, y, t = [], 112, .6
     for side, text in CHAT:
-        lines = wrap(text, "b5", FS, MAXW)
-        bw = max(tw(s, "b5", FS) for s in lines) + PAD_X * 2
-        bh = 26 + len(lines) * LH - 4
-        bx = 48 if side == "q" else W - 48 - bw
-        layout.append((side, lines, bx, y, bw, bh))
+        lines = wrap(text, "b5", 17, 640)
+        bw = max(tw(s, "b5", 17) for s in lines) + 36
+        bh = 22 * len(lines) + 22
+        out = side == "a"
+        layout.append((out, lines, W - 40 - bw if out else 40, y, bw, bh, t))
         y += bh + 14
-    H = y + 22
-    c = Card("about", W, H, "About me, as a chat", " ".join(t for _, t in CHAT))
-    LOOP, STEP, FIRST = 22.0, 2.3, 1.3
-    pct = lambda t: t / LOOP * 100  # noqa: E731
+        t += 1.1 + len(text) * .025
+    H = max(600, y + 4)
+    c = Card("about", W, H, "About me, as a chat", " ".join(s for _, s in CHAT))
 
     def build(static, p):
-        o = [f'<defs><clipPath id="{p}mini"><circle cx="66" cy="50" r="22"/></clipPath></defs>',
-             f'<rect x="0" y="0" width="{W}" height="96" fill="{PANEL}"/><rect x="0" y="96" width="{W}" height="1" fill="{BORDER}"/>',
-             f'<image href="data:image/jpeg;base64,{photo}" x="44" y="28" width="44" height="44" clip-path="url(#{p}mini)"/>',
-             f'<circle cx="82" cy="66" r="7" fill="{SAGE}" stroke="{PANEL}" stroke-width="3"/>',
-             c.t(104, 46, PROFILE["name"], "b7", 20, TEXT, ls=-0.3),
-             c.t(104, 70, "online · usually replies in a commit", "mono", 13, SAGE),
-             c.t(W - 40, 46, "// about me", "mono", 13, TANGERINE, "end"),
-             c.t(W - 40, 70, "02", "mono", 13, DIM, "end")]
-        for i, (side, lines, bx, by, bw, bh) in enumerate(layout):
-            fill, ink = (PANEL2, TEXT) if side == "q" else (TANGERINE, INK)
-            r_corner = f'<rect x="{f2(bx)}" y="{f2(by)}" width="{f2(bw)}" height="{f2(bh)}" rx="18" fill="{fill}"/>'
-            tail = (f'<rect x="{f2(bx)}" y="{f2(by + bh - 18)}" width="18" height="18" rx="4" fill="{fill}"/>' if side == "q"
-                    else f'<rect x="{f2(bx + bw - 18)}" y="{f2(by + bh - 18)}" width="18" height="18" rx="4" fill="{fill}"/>')
-            txt = "".join(c.t(bx + PAD_X, by + 31 + k * LH, s, "b5", FS, ink) for k, s in enumerate(lines))
-            if static:
-                o.append(f"<g>{r_corner}{tail}{txt}</g>")
-                continue
-            o.append(f'<g class="b{i}" style="transform-origin:{f2(bx if side == "q" else bx + bw)}px {f2(by + bh)}px">{r_corner}{tail}{txt}</g>')
-            # typing indicator in the same spot
-            tx = bx if side == "q" else bx + bw - 76
-            dots = "".join(f'<circle class="dt" cx="{f2(tx + 22 + k * 16)}" cy="{f2(by + 22)}" r="4.2" fill="{MUTED if side == "q" else INK}" '
-                           f'style="animation-delay:{f2(k * .16)}s"/>' for k in range(3))
-            o.append(f'<g class="ty{i}"><rect x="{f2(tx)}" y="{f2(by)}" width="76" height="44" rx="18" fill="{PANEL2 if side == "q" else mix(TANGERINE, BG, .35)}"/>{dots}</g>')
+        o = [shell(c, p),
+             f'<rect x="0" y="0" width="{W}" height="77" fill="{BG2}"/><rect x="0" y="77" width="{W}" height="1" fill="{BORDER}"/>',
+             f'<defs><clipPath id="{p}av"><circle cx="58" cy="39" r="22"/></clipPath></defs>'
+             f'<image href="data:image/jpeg;base64,{mini}" x="36" y="17" width="44" height="44" clip-path="url(#{p}av)"/>',
+             f'<circle cx="76" cy="56" r="6" fill="{SAGE}" stroke="{BG2}" stroke-width="3"/>',
+             c.t(96, 36, PROFILE["name"], "b7", 18, TEXT),
+             c.t(96, 57, "online · usually replies in a commit", "mono", 12, SAGE),
+             c.t(W - 32, 45, "ABOUT ME", "mono", 12, DIM, "end")]
+        for k, (out, lines, bx, by, bw, bh, _) in enumerate(layout):
+            fill, ink = (TANGERINE, INK) if out else (BG2, TEXT)
+            tail = (f'<path d="M{f2(bx + bw - 14)} {f2(by + bh - 2)}l16 6l-6 -14z" fill="{fill}"/>' if out
+                    else f'<path d="M{f2(bx + 14)} {f2(by + bh - 2)}l-16 6l6 -14z" fill="{fill}"/>')
+            txt = "".join(c.t(bx + 18, by + 27 + i * 22, s, "b5", 17, ink) for i, s in enumerate(lines))
+            o.append(f'<g class="m{k}"><rect x="{f2(bx)}" y="{f2(by)}" width="{f2(bw)}" height="{f2(bh)}" rx="20" fill="{fill}"/>{tail}{txt}</g>')
+            if not static:  # typing indicator in the same spot, just before the bubble lands
+                dots = "".join(f'<circle cx="{f2((W - 96 if out else 72) + i * 14)}" cy="{f2(by + 20)}" r="4" fill="{INK if out else MUTED}" '
+                               f'class="dj"{dl(i * .15)}/>' for i in range(3))
+                o.append(f'<g class="d{k}"><rect x="{W - 120 if out else 48}" y="{f2(by)}" width="72" height="40" rx="20" fill="{fill}"/>{dots}</g>')
         return "".join(o)
 
-    css = ["@keyframes dt{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}"
-           ".mo .dt{animation:dt 1s ease-in-out infinite}"]
-    for i in range(len(layout)):
-        t = FIRST + i * STEP
-        css.append(kf(f"b{i}", {0: "opacity:0;transform:scale(.6)", pct(t): "opacity:0;transform:scale(.6)", pct(t + .28): "opacity:1;transform:scale(1.04)",
-                                pct(t + .45): "opacity:1;transform:scale(1)", 93.5: "opacity:1;transform:scale(1)", 97.5: "opacity:0;transform:scale(1)", 100: "opacity:0"}))
-        css.append(f".mo .b{i}{{animation:b{i} {LOOP}s ease-out infinite}}")
-        css.append(kf(f"ty{i}", {0: "opacity:0", pct(t - 1.15): "opacity:0", pct(t - 1.0): "opacity:1", pct(t - .05): "opacity:1", pct(t + .05): "opacity:0", 100: "opacity:0"}))
-        css.append(f".mo .ty{i}{{animation:ty{i} {LOOP}s linear infinite}}")
-    css.append(".st [class^=ty]{display:none}")
+    css = [BASE_CSS, "@keyframes dj{50%{transform:translateY(-5px);opacity:.4}}.mo .dj{animation:dj .9s ease-in-out infinite}"]
+    for k, (out, lines, bx, by, bw, bh, t) in enumerate(layout):
+        pd, ps = max(0.0, (t - .9) / LOOP * 100), t / LOOP * 100
+        side = "right" if out else "left"
+        css.append(f".mo .d{k}{{opacity:0;animation:d{k} {LOOP}s infinite}}"
+                   f"@keyframes d{k}{{0%,{f2(pd)}%{{opacity:0}}{f2(pd + .5)}%,{f2(ps - .3)}%{{opacity:1}}{f2(ps)}%,100%{{opacity:0}}}}")
+        css.append(f".mo .m{k}{{opacity:0;transform-box:fill-box;transform-origin:{side} bottom;animation:m{k} {LOOP}s cubic-bezier(.34,1.56,.64,1) infinite}}"
+                   f"@keyframes m{k}{{0%,{f2(ps)}%{{opacity:0;transform:scale(.6) translateY(10px)}}{f2(ps + 2.5)}%,93%{{opacity:1;transform:none}}"
+                   f"97%,100%{{opacity:0;transform:none}}}}")
     return c.render(build, "".join(css))
 
 
 # ------------------------------------------------------------------------------------------------ 3 tech stack
 def card_stack(d: dict) -> str:
-    CY, RX, RY, BALL, K = 300, 170, 66, 28, 36
-    centres = [218, 640, 1062]
-    tilts = [-7, 0, 7]
-    periods = [26, 30, 28]
-    H = 520
+    H = 720
+    total = sum(len(r) for _, _, r in STACK)
     c = Card("stack", W, H, "Tech stack", "; ".join(f"{t}: " + ", ".join(title_of(s) for s in ring) for t, _, ring in STACK))
-    ball_bg = "#EFE8DD"
-
-    def pos(theta):
-        depth = math.cos(theta)
-        s = 0.6 + 0.4 * (depth + 1) / 2
-        return math.sin(theta) * RX, math.cos(theta) * RY, s, 0.42 + 0.58 * (depth + 1) / 2
+    CXs, RX, RY, STEPS = 640, 520, 38, 36
 
     def ball(p, slug):
         col = brand(slug)
-        col = readable_on(col, ball_bg, 2.4)
-        return (f'<ellipse cx="0" cy="{BALL + 7}" rx="{BALL * .78}" ry="4.5" fill="url(#{p}sh)"/>'
-                f'<circle r="{BALL}" fill="url(#{p}ball)"/><circle r="{BALL - .8}" fill="none" stroke="url(#{p}rim)" stroke-width="1.6"/>'
-                + icon(slug, -BALL * .52, -BALL * .52, BALL * 1.04, col)
-                + f'<ellipse cx="{-BALL * .36}" cy="{-BALL * .46}" rx="{BALL * .3}" ry="{BALL * .17}" fill="#fff" opacity=".85" transform="rotate(-28 {f2(-BALL * .36)} {f2(-BALL * .46)})"/>')
+        if lum(col) > .62:  # very light brand colours would vanish on the light ball
+            col = shade(col, .62)
+        return (f'<g id="{p}i-{slug}"><ellipse cy="36" rx="24" ry="5" fill="#000" opacity=".45"/><circle r="32" fill="url(#{p}ball)"/>'
+                + icon(slug, -16, -16, 32, col)
+                + f'<circle r="32" fill="url(#{p}rim)"/><ellipse cx="-11" cy="-16" rx="13" ry="7" fill="#fff" opacity=".75" transform="rotate(-30 -11 -16)"/>'
+                  f'<circle cx="12" cy="-20" r="2.2" fill="#fff" opacity=".8"/></g>')
 
     def build(static, p):
-        o = [f'<defs><radialGradient id="{p}ball" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#FFFFFF"/>'
-             f'<stop offset=".55" stop-color="{ball_bg}"/><stop offset="1" stop-color="#B7AD9E"/></radialGradient>'
-             f'<linearGradient id="{p}rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/>'
-             f'<stop offset=".6" stop-color="#8C8273" stop-opacity=".2"/><stop offset="1" stop-color="#5E5649" stop-opacity=".75"/></linearGradient>'
-             f'<radialGradient id="{p}sh"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
-             f'<clipPath id="{p}back" clipPathUnits="userSpaceOnUse"><rect x="-260" y="-200" width="520" height="200"/></clipPath>'
-             f'<clipPath id="{p}front" clipPathUnits="userSpaceOnUse"><rect x="-260" y="0" width="520" height="200"/></clipPath></defs>',
-             c.heading(40, 52, "03 — tech stack", "Tools I build, automate and ship with")]
-        o.append(c.t(W - 40, 52, f"{sum(len(r) for _, _, r in STACK)} tools", "mono", 13, MUTED, "end"))
-        for ri, (title, accent, ring) in enumerate(STACK):
-            cx = centres[ri]
-            n, T = len(ring), periods[ri]
-            direction = 1 if ri % 2 == 0 else -1
-            o.append(c.t(cx, 146, title, "mono", 12, accent, "middle", ls=0.4))
-            g = [f'<g transform="translate({cx} {CY}) rotate({tilts[ri]})">']
-            back_arc = f'<path d="M{-RX} 0A{RX} {RY} 0 0 1 {RX} 0" stroke="{BORDER}" stroke-width="2" stroke-dasharray="2 6"/>'
-            front_arc = f'<path d="M{-RX} 0A{RX} {RY} 0 0 0 {RX} 0" stroke="{accent}" stroke-opacity=".55" stroke-width="2"/>'
-            layers = {"back": [], "front": []}
-            items = []
-            for i, slug in enumerate(ring):
-                th0 = i / n * 2 * math.pi
-                items.append((th0, slug))
-            if static:
-                items.sort(key=lambda it: math.cos(it[0]))
-            for th0, slug in items:
-                for layer in ("back", "front"):
-                    if static:
-                        x, y, s, op = pos(th0)
-                        layers[layer].append(f'<g transform="translate({f2(x)} {f2(y)}) scale({f2(s)})" opacity="{f2(op)}">{ball(p, slug)}</g>')
-                        continue
-                    pts = [pos(th0 + direction * k / K * 2 * math.pi) for k in range(K + 1)]
-                    tr = ";".join(f"{f2(x)} {f2(y)}" for x, y, _, _ in pts)
-                    sc = ";".join(f2(s) for _, _, s, _ in pts)
-                    op = ";".join(f2(a) for _, _, _, a in pts)
-                    common = f'dur="{T}s" repeatCount="indefinite"'
-                    layers[layer].append(f'<g><animateTransform attributeName="transform" type="translate" values="{tr}" {common}/>'
-                                         f'<g><animateTransform attributeName="transform" type="scale" values="{sc}" {common}/>'
-                                         f'<animate attributeName="opacity" values="{op}" {common}/>{ball(p, slug)}</g></g>')
-            g.append(back_arc + f'<g clip-path="url(#{p}back)">{"".join(layers["back"])}</g>')
-            g.append(front_arc + f'<g clip-path="url(#{p}front)">{"".join(layers["front"])}</g>')
-            g.append("</g>")
-            o.append("".join(g))
-            names = wrap_items([title_of(s) for s in ring], " · ", "mono", 11.5, 380)
-            for k, line in enumerate(names):
-                o.append(c.t(cx, 438 + k * 18, line, "mono", 11.5, MUTED, "middle"))
-        return "".join(o)
+        defs = [f'<radialGradient id="{p}ball" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F4EFE6"/>'
+                f'<stop offset=".85" stop-color="#D9D1C4"/><stop offset="1" stop-color="#B7AD9E"/></radialGradient>'
+                f'<radialGradient id="{p}rim" cx=".5" cy=".5" r=".5"><stop offset=".78" stop-color="#000" stop-opacity="0"/>'
+                f'<stop offset="1" stop-color="#5A5145" stop-opacity=".35"/></radialGradient>']
+        defs += [ball(p, s) for s in sorted({s for _, _, r in STACK for s in r})]
+        back, mid, front = [], [], []
+        for ri, (label, accent, items) in enumerate(STACK):
+            cy = 200 + ri * 185
+            dur, dirn, n = 30 + ri * 6, (1 if ri % 2 == 0 else -1), len(items)
+            defs.append(f'<clipPath id="{p}cb{ri}"><rect x="0" y="{cy - 110}" width="{W}" height="110"/></clipPath>'
+                        f'<clipPath id="{p}cf{ri}"><rect x="0" y="{cy}" width="{W}" height="110"/></clipPath>')
+            mid.append(f'<ellipse cx="{CXs}" cy="{cy}" rx="{RX}" ry="{RY}" stroke="{accent}" stroke-opacity=".35" stroke-dasharray="3 6"/>'
+                       f'<ellipse cx="{CXs}" cy="{cy + 2}" rx="90" ry="10" fill="{accent}" opacity=".18"/>'
+                       + c.t(CXs, cy - 74, label, "mono", 12, accent, "middle", ls=1.6))
+            for k, slug in enumerate(items):
+                pts = []
+                for j in range(STEPS + 1):
+                    a = 2 * math.pi * (dirn * j / STEPS + k / n)
+                    dpt = (math.cos(a) + 1) / 2
+                    pts.append((CXs + RX * math.sin(a), cy + RY * math.cos(a), .62 + .5 * dpt, .6 + .4 * dpt))
+                use = f'<use href="#{p}i-{slug}"/>'
+                if static:  # frozen at the first frame, painted back to front
+                    x, y, s, op = pts[0]
+                    node = f'<g transform="translate({f2(x)} {f2(y)}) scale({f2(s)})" opacity="{f2(op)}">{use}</g>'
+                    (front if y >= cy else back).append((y, node))
+                    continue
+                common = f'dur="{dur}s" repeatCount="indefinite"'
+                tr = ";".join(f2(x) + " " + f2(y) for x, y, _, _ in pts)
+                sc = ";".join(f2(s) for _, _, s, _ in pts)
+                op = ";".join(f2(o_) for _, _, _, o_ in pts)
+                node = (f'<g><animateTransform attributeName="transform" type="translate" values="{tr}" {common}/>'
+                        f'<g><animateTransform attributeName="transform" type="scale" values="{sc}" {common}/>'
+                        f'<animate attributeName="opacity" values="{op}" {common}/>{use}</g></g>')
+                back.append((0, f'<g clip-path="url(#{p}cb{ri})">{node}</g>'))
+                front.append((0, f'<g clip-path="url(#{p}cf{ri})">{node}</g>'))
+        back.sort(key=lambda it: it[0])
+        front.sort(key=lambda it: it[0])
+        return ("<defs>" + "".join(defs) + "</defs>" + shell(c, p, "Tech Stack", f"{total} TOOLS · ALWAYS SPINNING")
+                + f'<g class="fade"{dl(.2)}>' + "".join(nd for _, nd in back) + "".join(mid) + "".join(nd for _, nd in front) + "</g>")
 
-    return c.render(build, "")
+    return c.render(build, BASE_CSS)
 
 
 # ------------------------------------------------------------------------------------------------ 4a stats
-def iso_box(x, base, w, h, dx, dy, col) -> str:
-    top = mix(col, "#FFFFFF", .22)
-    side = mix(col, "#000000", .38)
-    yt = base - h
-    return (f'<path d="M{f2(x + w)} {f2(yt)}L{f2(x + w + dx)} {f2(yt + dy)}V{f2(base + dy)}L{f2(x + w)} {f2(base)}Z" fill="{side}"/>'
-            f'<rect x="{f2(x)}" y="{f2(yt)}" width="{f2(w)}" height="{f2(h)}" fill="{col}"/>'
-            f'<path d="M{f2(x)} {f2(yt)}L{f2(x + dx)} {f2(yt + dy)}H{f2(x + w + dx)}L{f2(x + w)} {f2(yt)}Z" fill="{top}"/>')
+def iso_bar(x, y, w, dpt, h, col) -> str:
+    """isometric prism standing on (x, y): left, right and top faces"""
+    a = [(x, y), (x + w, y + w * .5), (x + w, y + w * .5 - h), (x, y - h)]
+    b = [(x + w, y + w * .5), (x + w + dpt, y + w * .5 - dpt * .5), (x + w + dpt, y + w * .5 - dpt * .5 - h), (x + w, y + w * .5 - h)]
+    t = [(x, y - h), (x + w, y + w * .5 - h), (x + w + dpt, y + w * .5 - dpt * .5 - h), (x + dpt, y - dpt * .5 - h)]
+    return (f'<path d="{poly(a)}" fill="{shade(col, .62)}"/><path d="{poly(b)}" fill="{shade(col, .42)}"/>'
+            f'<path d="{poly(t)}" fill="{shade(col, 1.15)}"/>')
 
 
 def card_stats(d: dict) -> str:
-    H = 420
-    c = Card("stats", HALF, H, "GitHub stats", "")
+    H = 380
+    first = PROFILE["name"].split()[0]
+    grade, _ = stats_rank(d)
+    rows = [("Stars", d["stars"], BUTTER), ("Commits", d["commits"], TANGERINE), ("PRs", d["prs"], SAGE),
+            ("Issues", d["issues"], BLUSH), ("Contrib.", d["contributed"], "#C9B8FF")]
+    c = Card("stats", HALF, H, "GitHub stats", ", ".join(f"{n}: {v:,}" for n, v, _ in rows) + f". GitHub rank {grade}.")
     c.sample = d["sample"]
-    commits_label = "Commits" if d["calendar_source"] != "commits" else "Commits"
-    metrics = [(commits_label, d["commits"]), ("PRs", d["prs"]), ("Issues", d["issues"]), ("Stars", d["stars"]),
-               ("Repos", d["repos"]), ("Contrib.", d["contributed"])]
-    c.desc = "; ".join(f"{k}: {v}" for k, v in metrics)
-    grade, pctl = stats_rank(d)
-    vmax = max(v for _, v in metrics) or 1
-    BASE, X0, PITCH, BW, DX, DY = 350, 40, 60, 32, 14, -9
+    mxl = max(math.log10(v + 1) for _, v, _ in rows) or 1
+    base, gx, gy, r = 312, 500, 196, 66
 
     def build(static, p):
-        o = [f'<defs><radialGradient id="{p}coin" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFF1BF"/>'
-             f'<stop offset=".45" stop-color="#F6C445"/><stop offset="1" stop-color="#B07A12"/></radialGradient>'
-             f'<linearGradient id="{p}edge" x1="0" x2="1"><stop offset="0" stop-color="#7A520A"/><stop offset=".5" stop-color="#C08A1F"/><stop offset="1" stop-color="#6A4508"/></linearGradient></defs>',
-             c.heading(32, 50, "04 — github stats", "Numbers so far")]
-        o.append(c.sample_tag(HALF - 24, 40))
-        # isometric floor
-        fx0, fx1 = X0 - 14, X0 + PITCH * 6 - 10
-        o.append(f'<path d="M{fx0} {BASE}H{fx1}L{fx1 + DX * 2} {BASE + DY * 2}H{fx0 + DX * 2}Z" fill="{PANEL}" stroke="{BORDER}"/>')
-        for k in range(1, 6):
-            xx = X0 - 14 + k * PITCH
-            o.append(f'<path d="M{xx - 4} {BASE}L{xx - 4 + DX * 2} {BASE + DY * 2}" stroke="{BORDER}" stroke-width=".8"/>')
-        for i, (label, v) in enumerate(metrics):
-            x = X0 + i * PITCH
-            h = 10 + (math.log10(v + 1) / math.log10(vmax + 1) * 176 if vmax > 0 else 0)
-            col = SERIES[i % 6]
-            box = iso_box(x, BASE, BW, h, DX, DY, col)
-            cls = "" if static else f' class="gr" style="animation-delay:{f2(.2 + i * .14)}s"'
-            o.append(f'<g{cls}>{box}</g>')
-            val_cls = "" if static else f' class="vp" style="animation-delay:{f2(.9 + i * .14)}s"'
-            o.append(f'<g{val_cls}>' + c.t(x + BW / 2 + DX / 2, BASE - h + DY - 10, fmt_num(v), "b7", 17, TEXT, "middle") + "</g>")
-            o.append(c.t(x + BW / 2, BASE + 26, label, "mono", 11, MUTED, "middle"))
-        # rank coin
-        cx, cy, r = 506, 214, 64
-        coin = (f'<ellipse cx="{cx + 5}" cy="{cy + 6}" rx="{r}" ry="{r}" fill="url(#{p}edge)"/>'
-                f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#{p}coin)"/>'
-                f'<circle cx="{cx}" cy="{cy}" r="{r - 9}" stroke="#9A6A10" stroke-opacity=".55" stroke-width="2"/>'
-                f'<circle cx="{cx}" cy="{cy}" r="{r - 14}" stroke="#FFF6D6" stroke-opacity=".5" stroke-width="1"/>'
-                + c.t(cx + 1.5, cy + 19.5, grade, "b8", 54, "#FFF3C4", "middle", ls=-1.5)
-                + c.t(cx, cy + 18, grade, "b8", 54, "#5A3A07", "middle", ls=-1.5))
-        o.append(f'<g class="{"" if static else "coin"}" style="transform-origin:{cx}px {cy}px">{coin}</g>')
-        o.append(c.t(cx, cy + r + 40, "GitHub rank", "mono", 12, MUTED, "middle"))
-        o.append(c.t(cx, cy + r + 62, f"top {pctl:.0f}%", "b7", 16, BUTTER, "middle"))
+        o = [shell(c, p, f"{first}’s GitHub Stats"),
+             f'<path d="{poly([(34, base + 4), (364, base + 4), (404, base - 16), (74, base - 16)])}" fill="{BG2}"/>']
+        for k, (lab, v, col) in enumerate(rows):
+            x = 44 + k * 66
+            h = 26 + 150 * math.log10(v + 1) / mxl
+            o.append(f'<g class="bar3"{dl(.25 + k * .1)}>{iso_bar(x, base, 30, 22, h, col)}</g>'
+                     + c.t(x + 26, base - h - 20, f"{v:,}", "b8", 17, TEXT, "middle", cls="pop", attrs=dl(.9 + k * .1))
+                     + c.t(x + 26, base + 40, lab, "mono", 11, MUTED, "middle"))
+        o.append(f'<defs><linearGradient id="{p}cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{shade(BUTTER, 1.3)}"/>'
+                 f'<stop offset=".5" stop-color="{BUTTER}"/><stop offset="1" stop-color="{shade(TANGERINE, .8)}"/></linearGradient>'
+                 f'<radialGradient id="{p}cg2" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/>'
+                 f'<stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>'
+                 f'<ellipse cx="{gx}" cy="{gy + 92}" rx="58" ry="10" fill="#000" opacity=".45" class="shadow"/>'
+                 f'<g class="coin"><circle cx="{gx}" cy="{gy}" r="{r}" fill="url(#{p}cg)"/>'
+                 f'<circle cx="{gx}" cy="{gy}" r="{r - 9}" stroke="{shade(BUTTER, .6)}" stroke-width="2"/>'
+                 f'<circle cx="{gx}" cy="{gy}" r="{r - 9}" fill="url(#{p}cg2)"/>'
+                 + c.t(gx, gy + 17, grade, "b8", 48, INK, "middle") + "</g>"
+                 + c.t(gx, gy + 124, "GITHUB RANK", "mono", 11, DIM, "middle", ls=1.5))
+        o.append(sample_note(c))
         return "".join(o)
 
-    css = ("@keyframes gr{from{transform:scaleY(0)}to{transform:scaleY(1)}}"
-           ".mo .gr{transform-box:fill-box;transform-origin:50% 100%;animation:gr 1.1s cubic-bezier(.2,.8,.25,1.08) both}"
-           "@keyframes vp{0%{opacity:0;transform:translateY(8px) scale(.6)}70%{opacity:1;transform:translateY(-3px) scale(1.12)}100%{opacity:1;transform:none}}"
-           ".mo .vp{transform-box:fill-box;transform-origin:center;animation:vp .6s ease-out both}"
-           + kf("coin", {0: "transform:scaleX(1)", 78: "transform:scaleX(1)", 86: "transform:scaleX(.04)", 94: "transform:scaleX(1)", 100: "transform:scaleX(1)"})
-           + ".mo .coin{animation:coin 6s ease-in-out infinite}")
+    css = (BASE_CSS
+           + "@keyframes b3{from{transform:scaleY(0)}}"
+             ".mo .bar3{transform-box:fill-box;transform-origin:bottom;animation:b3 1.2s cubic-bezier(.34,1.4,.64,1) both}"
+           + f".mo .coin{{transform-box:view-box;transform-origin:{gx}px {gy}px;"
+             "animation:coinin 1s .3s cubic-bezier(.34,1.56,.64,1) both,flip 6s 1.5s ease-in-out infinite}"
+             "@keyframes coinin{from{transform:scale(0)}}@keyframes flip{0%,70%,100%{transform:scaleX(1)}80%{transform:scaleX(.06)}90%{transform:scaleX(1)}}"
+             ".mo .shadow{transform-box:fill-box;transform-origin:center;animation:sh 6s 1.5s ease-in-out infinite}"
+             "@keyframes sh{0%,70%,100%{transform:scaleX(1)}80%{transform:scaleX(.3)}90%{transform:scaleX(1)}}")
     return c.render(build, css)
 
 
 # ------------------------------------------------------------------------------------------------ 4b languages
 def card_languages(d: dict) -> str:
-    H = 420
-    c = Card("languages", HALF, H, "Most used languages", "")
-    langs = sorted(d["languages"].items(), key=lambda kv: -kv[1])
-    total = sum(v for _, v in langs) or 1
-    top = langs[:6]
-    rest = total - sum(v for _, v in top)
-    if rest / total > 0.004:
-        top.append(("Other", rest))
-    shares = [(n, v / total) for n, v in top]
-    c.sample = d["sample"] or d.get("languages_sample", False)
-    c.desc = ", ".join(f"{n} {s * 100:.1f}%" for n, s in shares)
-    CX, CY, RX, RY, IRX, IRY, DEPTH = 196, 236, 150, 82, 72, 39, 26
+    H = 380
+    items = sorted(d["languages"].items(), key=lambda kv: -kv[1])
+    total = sum(v for _, v in items) or 1
+    colors = d.get("lang_colors", {})
+    count = len(items)
+    if len(items) > 7:
+        items = items[:6] + [("Other", sum(v for _, v in items[6:]))]
+    langs = [(n, v, colors.get(n) or ("#6F6A64" if n == "Other" else "#8B8B8B")) for n, v in items]
+    c = Card("languages", HALF, H, "Most used languages", ", ".join(f"{n} {100 * v / total:.1f}%" for n, v, _ in langs))
+    c.sample = d["sample"] or d["languages_sample"]
+    cx, cy, rx, ry, th, kin = 180, 220, 140, 70, 26, .52
 
-    def ept(rx, ry, a, dy=0.0):
-        return CX + rx * math.cos(a), CY + ry * math.sin(a) + dy
-
-    def arc(rx, ry, a0, a1, dy=0.0, rev=False):
-        (x1, y1) = ept(rx, ry, a1 if rev else a0, dy)
-        (x2, y2) = ept(rx, ry, a0 if rev else a1, dy)
-        large = 1 if abs(a1 - a0) > math.pi else 0
-        sweep = 0 if rev else 1
-        return (x1, y1), f"A{f2(rx)} {f2(ry)} 0 {large} {sweep} {f2(x2)} {f2(y2)}"
-
-    def slice_paths(a0, a1, col):
-        out = []
-        # far inner wall (seen through the hole): angles in (pi, 2pi)
-        for (s0, s1) in [(max(a0, k * 2 * math.pi + math.pi), min(a1, k * 2 * math.pi + 2 * math.pi)) for k in (-1, 0, 1)]:
-            if s1 > s0:
-                (sx, sy), top_arc = arc(IRX, IRY, s0, s1)
-                (_, _), bot_arc = arc(IRX, IRY, s0, s1, DEPTH, rev=True)
-                ex, ey = ept(IRX, IRY, s1, DEPTH)
-                out.append(("inner", f'M{f2(sx)} {f2(sy)}{top_arc}L{f2(ex)} {f2(ey)}{bot_arc}Z', mix(col, "#000", .55)))
-        (ox, oy), outer = arc(RX, RY, a0, a1)
-        ix, iy = ept(IRX, IRY, a1)
-        (_, _), inner_rev = arc(IRX, IRY, a0, a1, rev=True)
-        out.append(("top", f'M{f2(ox)} {f2(oy)}{outer}L{f2(ix)} {f2(iy)}{inner_rev}Z', col))
-        # near outer wall: angles in (0, pi)
-        for (s0, s1) in [(max(a0, k * 2 * math.pi), min(a1, k * 2 * math.pi + math.pi)) for k in (-1, 0, 1)]:
-            if s1 > s0:
-                (sx, sy), top_arc = arc(RX, RY, s0, s1)
-                (_, _), bot_arc = arc(RX, RY, s0, s1, DEPTH, rev=True)
-                ex, ey = ept(RX, RY, s1, DEPTH)
-                out.append(("wall", f'M{f2(sx)} {f2(sy)}{top_arc}L{f2(ex)} {f2(ey)}{bot_arc}Z', mix(col, "#000", .32)))
-        return out
+    def arc_pts(rr_x, rr_y, a0, a1, steps):
+        return [(cx + rr_x * math.cos(a0 + (a1 - a0) * i / steps), cy + rr_y * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(steps + 1)]
 
     def build(static, p):
-        o = [c.heading(32, 50, "05 — languages", "Most used languages"), c.sample_tag(HALF - 24, 40)]
-        o.append(f'<ellipse cx="{CX}" cy="{CY + DEPTH + 18}" rx="{RX * .92}" ry="{RY * .5}" fill="#000" opacity=".35"/>')
-        start = -math.pi / 2 - shares[0][1] * math.pi  # centre the top language at the front
-        start = math.pi / 2 - shares[0][1] * math.pi
-        segs, a = [], start
-        for i, (n, s) in enumerate(shares):
-            a1 = a + s * 2 * math.pi
-            segs.append((i, n, s, a, a1))
+        walls, tops = [], []
+        a = -math.pi / 2
+        for k, (n, v, col) in enumerate(langs):
+            a1 = a + 2 * math.pi * v / total
+            steps = max(3, int((a1 - a) / .08))
+            top = poly(arc_pts(rx, ry, a, a1, steps) + arc_pts(rx * kin, ry * kin, a, a1, steps)[::-1])
+            wall = ""
+            for kk in (-1, 0, 1):  # the outer wall shows only where the rim faces the viewer
+                l0, l1 = max(a, 2 * math.pi * kk), min(a1, math.pi + 2 * math.pi * kk)
+                if l1 > l0:
+                    edge = arc_pts(rx, ry, l0, l1, max(2, int((l1 - l0) / .08)))
+                    wall += f'<path d="{poly(edge + [(x, y + th) for x, y in edge[::-1]])}" fill="{shade(col, .55)}"/>'
+            attrs = ' class="seg lift"' if k == 0 else f' class="seg"{dl(.2 + k * .12)}'
+            walls.append(f"<g{attrs}>{wall}</g>")
+            tops.append(f'<g{attrs}><path d="{top}" fill="{col}" stroke="{BG}" stroke-width="1.5"/></g>')
             a = a1
-        parts = {i: slice_paths(a0 + .004, a1 - .004, SERIES[i % len(SERIES)]) for i, _, _, a0, a1 in segs}
-        for layer in ("inner", "top", "wall"):
-            for i, *_ in segs:
-                for kind, dpath, col in parts[i]:
-                    if kind != layer:
-                        continue
-                    cls = ""
-                    if not static:
-                        cls = f' class="sl{" lift" if i == 0 else ""}" style="animation-delay:{f2(.15 + i * .12)}s{(",%ss" % f2(1.6)) if i == 0 else ""}"'
-                    o.append(f'<path d="{dpath}" fill="{col}"{cls}/>')
-        # legend
-        lx, ly = 392, 128
-        for i, n, s, *_ in segs:
-            y = ly + i * 36
-            col = SERIES[i % len(SERIES)]
-            cls = "" if static else f' class="lg" style="animation-delay:{f2(.3 + i * .1)}s"'
-            o.append(f'<g{cls}><rect x="{lx}" y="{y - 11}" width="12" height="12" rx="3" fill="{col}"/>'
-                     + c.t(lx + 22, y, n, "b5", 15, TEXT) + c.t(HALF - 32, y, f"{s * 100:.1f}%", "mono", 13, MUTED, "end")
-                     + f'<rect x="{lx + 22}" y="{y + 8}" width="{f2(HALF - 32 - lx - 22)}" height="3" rx="1.5" fill="{PANEL2}"/>'
-                     f'<rect x="{lx + 22}" y="{y + 8}" width="{f2(max(2, (HALF - 32 - lx - 22) * s))}" height="3" rx="1.5" fill="{col}"/></g>')
+        o = [shell(c, p, "Most Used Languages"),
+             f'<ellipse cx="{cx}" cy="{cy + th + 16}" rx="{rx + 6}" ry="{f2(ry * .5)}" fill="#000" opacity=".4"/>',
+             "".join(walls), "".join(tops),
+             f'<ellipse cx="{cx}" cy="{cy}" rx="{f2(rx * kin - 1)}" ry="{f2(ry * kin - 1)}" fill="{BG}"/>',
+             c.t(cx, cy + 7, f"{count} langs", "b8", 20, TEXT, "middle", cls="pop", attrs=dl(1))]
+        for k, (n, v, col) in enumerate(langs):
+            ly = 110 + k * 36
+            o.append(f'<g class="rise"{dl(.5 + k * .07)}><rect x="372" y="{ly - 13}" width="14" height="14" rx="4" fill="{col}"/>'
+                     + c.t(396, ly, n, "b5", 16, TEXT) + c.t(HALF - 34, ly, f"{100 * v / total:.1f}%", "mono", 13, MUTED, "end") + "</g>")
+        o.append(sample_note(c))
         return "".join(o)
 
-    css = ("@keyframes sl{from{opacity:0;transform:translateY(-46px)}to{opacity:1;transform:none}}"
-           ".mo .sl{animation:sl .9s cubic-bezier(.2,.8,.25,1.1) both}"
-           "@keyframes lift{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}"
-           ".mo .lift{animation:sl .9s cubic-bezier(.2,.8,.25,1.1) both,lift 3.2s ease-in-out 1.6s infinite}"
-           "@keyframes lg{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}.mo .lg{animation:lg .6s ease-out both}")
+    css = (BASE_CSS
+           + "@keyframes seg{from{opacity:0;transform:translateY(-40px)}}.mo .seg{animation:seg 1s cubic-bezier(.34,1.56,.64,1) both}"
+             ".mo .lift{animation:seg 1s .2s cubic-bezier(.34,1.56,.64,1) both,lift 4s 1.5s ease-in-out infinite}"
+             "@keyframes lift{0%,100%{transform:none}50%{transform:translateY(-12px)}}")
     return c.render(build, css)
 
 
@@ -1105,519 +1095,419 @@ FLAME = ("M0 -46C9 -34 26 -24 26 -2C26 16 14 28 0 28C-14 28-26 16-26-2C-26-14-18
 
 
 def card_streak(d: dict) -> str:
-    st = calendar_stats(d["calendar"])
-    H = 270
-    c = Card("streak", W, H, "Contribution streak",
-             f"{st['total']} contributions in the last year; current streak {st['current']} days; longest streak {st['longest']} days.")
+    H = 250
+    s = calendar_stats(d["calendar"])
+    u = unit(d)
+    cur, longest = s["current"], s["longest"]
+    lr = s["longest_range"]
+    cols = [(f"{s['total']:,}", f"Total {u.title()}", f"{md(s['first'])} – Present"),
+            (str(cur), "Current Streak", f"{md(s['current_range'][0])} – {md(s['current_range'][1])}" if cur else "start one today"),
+            (str(longest), "Longest Streak", f"{md(lr[0])} – {md(lr[1])}" if longest else "—")]
+    c = Card("streak", W, H, "Contribution streak", ". ".join(f"{lab}: {v} ({sub})" for v, lab, sub in cols))
     c.sample = d["sample"]
-    cols = [213, 640, 1067]
-
-    def rng(a, b):
-        if not a or not b:
-            return "no streak yet"
-        return f"{fmt_day(a)} – {'Today' if b == TODAY else fmt_day(b)}"
 
     def build(static, p):
-        o = [f'<defs><linearGradient id="{p}fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{TANGERINE}"/><stop offset="1" stop-color="{BUTTER}"/></linearGradient>'
-             f'<linearGradient id="{p}fi" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{BUTTER}"/><stop offset="1" stop-color="#FFF6D8"/></linearGradient></defs>',
-             c.t(28, 36, "06 — streak", "mono", 13, TANGERINE, ls=0.6), c.sample_tag(W - 24, 36)]
-        for x in (427, 853):
-            o.append(f'<rect x="{x}" y="58" width="1" height="170" fill="{BORDER}"/>')
-        # total
-        o.append(c.t(cols[0], 140, f"{st['total']:,}", "b8", 52, TEXT, "middle", ls=-1.5))
-        o.append(c.t(cols[0], 178, f"Total {unit(d)}", "b5", 17, MUTED, "middle"))
-        o.append(c.t(cols[0], 206, f"{fmt_day(st['first'])} – Today", "mono", 12.5, DIM, "middle"))
-        # current streak with ring + flame
-        cx, cy, r = cols[1], 128, 58
-        circ = 2 * math.pi * r
-        ratio = st["current"] / st["longest"] if st["longest"] else 0
-        o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" stroke="{PANEL2}" stroke-width="9"/>')
-        dash = f'{f2(circ * ratio)} {f2(circ)}'
-        prog_cls = "" if static else ' class="prog"'
-        o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" stroke="{TANGERINE}" stroke-width="9" stroke-linecap="round" stroke-dasharray="{dash}" '
-                 f'transform="rotate(-90 {cx} {cy})"{prog_cls} style="--c:{f2(circ)}"/>' if ratio > 0 else "")
-        o.append(f'<circle cx="{cx}" cy="{cy - r}" r="21" fill="{BG}"/>')
-        fl = (f'<g transform="translate({cx} {cy - r + 9}) scale(.52)"><g class="{"" if static else "flame"}">'
-              f'<path d="{FLAME[0]}" fill="url(#{p}fl)"/><path d="{FLAME[1]}" fill="url(#{p}fi)"/></g></g>')
-        o.append(fl)
-        o.append(c.t(cx, cy + 15, str(st["current"]), "b8", 44, TEXT, "middle", ls=-1.2))
-        o.append(c.t(cx, 222, "Current streak", "b7", 17, TANGERINE, "middle"))
-        o.append(c.t(cx, 246, rng(*st["current_range"]) if st["current"] else "start one today", "mono", 12.5, DIM, "middle"))
-        # longest
-        o.append(c.t(cols[2], 140, str(st["longest"]), "b8", 52, TEXT, "middle", ls=-1.5))
-        o.append(c.t(cols[2], 178, "Longest streak", "b5", 17, MUTED, "middle"))
-        o.append(c.t(cols[2], 206, rng(*st["longest_range"]), "mono", 12.5, DIM, "middle"))
+        o = [shell(c, p)]
+        for k, (v, lab, sub) in enumerate(cols):
+            cx = 213 + k * 427
+            if k == 1:
+                C = 2 * math.pi * 60
+                frac = max(.03, min(1, cur / max(longest, 1)))
+                o.append(f'<circle cx="{cx}" cy="114" r="60" stroke="{BG2}" stroke-width="7"/>'
+                         f'<circle cx="{cx}" cy="114" r="60" stroke="{TANGERINE}" stroke-width="7" stroke-linecap="round" '
+                         f'stroke-dasharray="{f2(C * frac)} {f2(C)}" transform="rotate(-90 {cx} 114)" class="arc" style="--c:{f2(C)}px"/>'
+                         f'<g transform="translate({cx} 60) scale(.72)"><g class="flame"><path d="{FLAME[0]}" fill="{TANGERINE}" stroke="{BG}" stroke-width="7"/>'
+                         f'<path d="{FLAME[1]}" fill="{BUTTER}"/></g></g>'
+                         + c.t(cx, 132, v, "b8", 46, TEXT, "middle", cls="pop", attrs=dl(.8))
+                         + c.t(cx, 208, lab, "b7", 18, TANGERINE, "middle")
+                         + c.t(cx, 230, sub, "mono", 12, DIM, "middle"))
+            else:
+                o.append(f'<g class="rise"{dl(.2 + k * .1)}>' + c.t(cx, 118, v, "b8", 50, TEXT, "middle", ls=-1.5)
+                         + c.t(cx, 156, lab, "b7", 18, TEXT, "middle") + c.t(cx, 180, sub, "mono", 12, DIM, "middle") + "</g>")
+            if k < 2:
+                o.append(f'<rect x="{cx + 213}" y="50" width="1" height="150" fill="{BORDER}"/>')
+        o.append(sample_note(c))
         return "".join(o)
 
-    css = ("@keyframes prog{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:0}}.mo .prog{animation:prog 1.8s cubic-bezier(.3,.8,.3,1) both}"
-           "@keyframes flame{0%,100%{transform:scale(1,1) skewX(0)}25%{transform:scale(.94,1.08) skewX(-3deg)}50%{transform:scale(1.04,.95) skewX(2deg)}75%{transform:scale(.97,1.05) skewX(-1deg)}}"
-           ".mo .flame{transform-box:fill-box;transform-origin:50% 100%;animation:flame 1.4s ease-in-out infinite}")
+    css = (BASE_CSS
+           + "@keyframes arc{from{stroke-dashoffset:var(--c)}}.mo .arc{animation:arc 1.6s .3s cubic-bezier(.16,1,.3,1) both}"
+             "@keyframes flame{50%{transform:scale(1.08,.94)}}.mo .flame{transform-box:fill-box;transform-origin:bottom;animation:flame 1.2s ease-in-out infinite}")
     return c.render(build, css)
 
 
 # ------------------------------------------------------------------------------------------------ 6 contribution tetris
 def card_tetris(d: dict) -> str:
+    H = 470
     days = d["calendar"]["days"][-371:]
-    # pad the front so the grid starts on a Sunday
-    first = days[0][0]
-    pad = (first.weekday() + 1) % 7
-    cells = [(None, 0)] * pad + days
-    ncol = math.ceil(len(cells) / 7)
-    mx = max((v for _, v in days), default=0)
-    st = calendar_stats(d["calendar"])
-    H, CELL, GAP = 400, 16, 4
-    PITCH = CELL + GAP
-    GX, GY = 1240 - ncol * PITCH, 208
-    LOOP, DROP_END = 16.0, 8.6
-    c = Card("tetris", W, H, "Contribution Tetris", f"{st['total']} contributions in the last year, dropped in week by week.")
+    u = unit(d)
+    total = d["calendar"]["total"]
+    pad = (days[0][0].weekday() + 1) % 7
+    nz = sorted(n for _, n in days if n)
+    q = [nz[min(len(nz) - 1, int(len(nz) * pp))] for pp in (.25, .5, .75, .93)] if nz else [1, 2, 3, 4]
+
+    def lvl(n):
+        return 0 if n == 0 else 1 + sum(n > t for t in q)
+    cs, gap = 17, 4
+    ncols = (pad + len(days) + 6) // 7
+    gx = round((W - ncols * (cs + gap) + gap) / 2)
+    gy, LOOP, step, ry = 184, 16, .045, 92
+    gh, gw = 7 * (cs + gap), ncols * (cs + gap)
+    busiest = max(range(len(days)), key=lambda i: days[i][1])
+    bn = days[busiest][1]
+    tip_label = f"{bn} {u if bn != 1 else u[:-1]} on {md(days[busiest][0])}"
+    c = Card("tetris", W, H, f"{total:,} {u} in the last year", f"Contribution calendar for the last year; busiest day: {tip_label}.")
     c.sample = d["sample"]
-    pct = lambda t: t / LOOP * 100  # noqa: E731
-    col_t = [0.25 + k / max(ncol - 1, 1) * (DROP_END - .25) for k in range(ncol)]
-    busiest_i = max(range(len(cells)), key=lambda i: cells[i][1]) if mx else None
-    today_i = len(cells) - 1
 
     def build(static, p):
-        title = f"{st['total']:,} contributions in the last year" if d["calendar_source"] != "commits" else f"{st['total']:,} commits in the last year"
-        o = [f'<defs><linearGradient id="{p}sweep" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
-             f'<stop offset=".5" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>',
-             f'<mask id="{p}cm">']
-        for i, (dday, v) in enumerate(cells):
-            if dday is None:
-                continue
-            o.append(f'<rect x="{GX + (i // 7) * PITCH}" y="{GY + (i % 7) * PITCH}" width="{CELL}" height="{CELL}" rx="3.5" fill="#fff"/>')
-        o.append("</mask></defs>")
-        o.append(c.heading(40, 52, "07 — contribution tetris", title))
-        o.append(c.sample_tag(W - 28, 44))
-        # rail + crane
-        o.append(f'<rect x="{GX - 26}" y="112" width="{ncol * PITCH + 40}" height="8" rx="2" fill="{PANEL2}" stroke="{BORDER}"/>')
-        o.append("".join(f'<circle cx="{GX - 18 + k * 52}" cy="116" r="1.6" fill="{DIM}"/>' for k in range(int((ncol * PITCH + 30) / 52) + 1)))
-        park = (ncol - 1) * PITCH if static else 0
-        crane = (f'<g class="{"" if static else "crane"}" transform="translate({park} 0)"><g transform="translate({GX + CELL / 2} 0)">'
-                 f'<rect x="-19" y="102" width="38" height="16" rx="4" fill="{BUTTER}"/><circle cx="-10" cy="119" r="3.5" fill="{INK}"/><circle cx="10" cy="119" r="3.5" fill="{INK}"/>'
-                 f'<rect x="-1" y="118" width="2" height="38" fill="{MUTED}"/>'
-                 f'<path d="M-12 168V159H12V168M-12 159l3-4h18l3 4" stroke="{MUTED}" stroke-width="2.4" stroke-linejoin="round"/>'
-                 f'<rect class="{"" if static else "held"}" x="-8" y="160" width="{CELL}" height="{CELL}" rx="3.5" fill="{TANGERINE}"/></g></g>')
-        # month + weekday labels
-        last_col, last_month = -9, None
-        for k in range(ncol):
-            week = [cells[i][0] for i in range(k * 7, min(k * 7 + 7, len(cells))) if cells[i][0] is not None]
-            if not week:
-                continue
-            m = week[-1].month
-            if m != last_month and k - last_col >= 3 and k < ncol - 2:
-                o.append(c.t(GX + k * PITCH, GY - 12, week[-1].strftime("%b"), "mono", 11.5, MUTED))
-                last_col = k
-            last_month = m
-        for r, label in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-            o.append(c.t(GX - 12, GY + r * PITCH + 12, label, "mono", 11, DIM, "end"))
-        # the grid, column by column
-        for k in range(ncol):
-            colcells = []
-            for r in range(7):
-                i = k * 7 + r
-                if i >= len(cells) or cells[i][0] is None:
-                    continue
-                v = cells[i][1]
-                fill = HEAT[heat_level(v, mx)]
-                cell = f'<rect class="{"" if static else "cl"}" x="{GX + k * PITCH}" y="{GY + r * PITCH}" width="{CELL}" height="{CELL}" rx="3.5" fill="{fill}"/>'
-                if i == today_i:
-                    cell += (f'<g class="{"" if static else "cl"}"><rect class="{"" if static else "today"}" x="{GX + k * PITCH - 2.5}" y="{GY + r * PITCH - 2.5}" '
-                             f'width="{CELL + 5}" height="{CELL + 5}" rx="5" stroke="{TANGERINE}" stroke-width="1.6"/></g>')
-                colcells.append(cell)
-            o.append(f'<g class="{"" if static else f"c{k}"}">{"".join(colcells)}</g>')
-        o.append(crane)
-        # light sweep through the squares
-        if not static:
-            o.append(f'<g mask="url(#{p}cm)"><rect class="sweep" x="{GX - 140}" y="{GY - 4}" width="120" height="{7 * PITCH + 8}" fill="url(#{p}sweep)"/></g>')
-        # busiest day tooltip
-        if busiest_i is not None:
-            bd, bv = cells[busiest_i]
-            bxc = GX + (busiest_i // 7) * PITCH + CELL / 2
-            byc = GY + (busiest_i % 7) * PITCH
-            label = f"{bv} on {bd.strftime('%a, %b')} {bd.day}"
-            tw_ = tw(label, "mono", 12) + 24
-            tx = min(max(bxc - tw_ / 2, GX - 20), W - 24 - tw_)
-            if busiest_i % 7 <= 1:  # top rows: hang the tooltip below the cell so it clears the month labels
-                ty, arrow = byc + CELL + 10, f'<path d="M{f2(bxc - 6)} {byc + CELL + 10.5}h12l-6 -6.5Z" fill="{TEXT}"/>'
-            else:
-                ty, arrow = byc - 40, f'<path d="M{f2(bxc - 6)} {byc - 12.5}h12l-6 6.5Z" fill="{TEXT}"/>'
-            o.append(f'<g class="{"" if static else "tip"}"><rect x="{f2(tx)}" y="{ty}" width="{f2(tw_)}" height="28" rx="8" fill="{TEXT}"/>'
-                     + arrow + c.t(tx + 12, ty + 18.5, label, "mono", 12, INK) + "</g>")
-        # legend
-        lx = W - 40 - 6 * 20 - tw("More", "mono", 11.5)
-        o.append(c.t(lx - 10, GY + 7 * PITCH + 34, "Less", "mono", 11.5, MUTED, "end"))
-        for k, col in enumerate(HEAT):
-            o.append(f'<rect x="{lx + k * 20}" y="{GY + 7 * PITCH + 22}" width="{CELL}" height="{CELL}" rx="3.5" fill="{col}"/>')
-        o.append(c.t(lx + 6 * 20 + 4, GY + 7 * PITCH + 34, "More", "mono", 11.5, MUTED))
+        o = [shell(c, p, f"{total:,} {u} in the last year", "CONTRIBUTION TETRIS")]
+        # the crane: gantry rail with posts, and a trolley whose claw drops each day into place
+        o.append(f'<rect x="{gx - 30}" y="{ry - 3}" width="{gw + 60}" height="6" rx="3" fill="{BG2}" stroke="{BORDER}"/>'
+                 + "".join(f'<rect x="{gx - 30 + k * 40}" y="{ry - 1}" width="18" height="2" fill="{BORDER}"/>' for k in range(int((gw + 60) / 40)))
+                 + f'<rect x="{gx - 38}" y="{ry - 10}" width="12" height="{gy + gh - ry + 10}" rx="3" fill="{BG2}" stroke="{BORDER}"/>'
+                 + f'<rect x="{gx + gw + 26}" y="{ry - 10}" width="12" height="{gy + gh - ry + 10}" rx="3" fill="{BG2}" stroke="{BORDER}"/>')
+        o.append(f'<g class="trolley"><rect x="{gx - 14}" y="{ry - 12}" width="46" height="18" rx="5" fill="{BUTTER}"/>'
+                 f'<circle cx="{gx - 4}" cy="{ry + 6}" r="4" fill="{INK}"/><circle cx="{gx + 22}" cy="{ry + 6}" r="4" fill="{INK}"/>'
+                 f'<rect x="{gx - 6}" y="{ry - 8}" width="30" height="5" rx="2" fill="{INK}" opacity=".25"/>'
+                 f'<path d="M{gx + 9} {ry + 6}V{ry + 34}" stroke="{MUTED}" stroke-width="2"/>'
+                 f'<path d="M{gx + 9} {ry + 34}l-10 8v8M{gx + 9} {ry + 34}l10 8v8" stroke="{TANGERINE}" stroke-width="3" '
+                 f'stroke-linecap="round" stroke-linejoin="round" class="claw"/>'
+                 + ("" if static else f'<rect x="{gx + 1}" y="{ry + 40}" width="16" height="16" rx="4" fill="{SAGE}" class="held"/>')
+                 + f'<circle cx="{gx + 9}" cy="{ry - 3}" r="3" fill="{TANGERINE}" class="blink"/></g>')
+        cells, mask, labels = [], [], []
+        last_m, last_x, bxy = None, -999, None
+        for i, (day, n) in enumerate(days):
+            col, row = (i + pad) // 7, (i + pad) % 7
+            x, y = gx + col * (cs + gap), gy + row * (cs + gap)
+            if day.day <= 7 and day.month != last_m and x - last_x >= 3 * (cs + gap):
+                labels.append(c.t(x, gy - 12, day.strftime("%b"), "mono", 12, MUTED))
+                last_m, last_x = day.month, x
+            cells.append(f'<rect class="c" x="{x}" y="{y}" width="{cs}" height="{cs}" rx="4" fill="{HEAT[lvl(n)]}"{dl(col * step + (6 - row) * .05)}/>')
+            mask.append(f'<rect x="{x}" y="{y}" width="{cs}" height="{cs}" rx="4"/>')
+            if i == busiest:
+                bxy = (x + cs / 2, y + cs)
+            if i == len(days) - 1:
+                cells.append(f'<rect x="{x - 2}" y="{y - 2}" width="{cs + 4}" height="{cs + 4}" rx="5" stroke="{TEXT}" stroke-width="1.5" class="breathe"/>')
+        for k, lab in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
+            labels.append(c.t(gx - 12, gy + k * (cs + gap) + 13, lab, "mono", 11, DIM, "end"))
+        o += labels + cells
+        if not static:  # a glint sweeps across the finished year
+            o.append(f'<defs><mask id="{p}cm"><g fill="#fff">{"".join(mask)}</g></mask>'
+                     f'<linearGradient id="{p}sw" x1="0" x2="1"><stop offset="0" stop-color="#FFF6D6" stop-opacity="0"/>'
+                     f'<stop offset=".5" stop-color="#FFF6D6" stop-opacity=".8"/><stop offset="1" stop-color="#FFF6D6" stop-opacity="0"/></linearGradient></defs>'
+                     f'<g mask="url(#{p}cm)"><rect class="sweep" x="{gx - 160}" y="{gy}" width="160" height="{gh}" fill="url(#{p}sw)"/></g>')
+        if bxy and bn:
+            bx, by = bxy
+            lw = tw(tip_label, "mono", 12) + 24
+            lx = min(max(bx - lw / 2, 30), W - 30 - lw)
+            ty = gy + gh + 16
+            o.append(f'<g class="tip"><path d="M{f2(bx)} {f2(by + 2)}V{ty}" stroke="{TEXT}" stroke-width="1.2" stroke-dasharray="2 3"/>'
+                     f'<rect x="{f2(lx)}" y="{ty}" width="{f2(lw)}" height="28" rx="8" fill="{TEXT}"/>'
+                     + c.t(lx + 12, ty + 18, tip_label, "mono", 12, BG) + "</g>")
+        lx = W - 32 - 6 * 21 - 82
+        o.append(c.t(lx, H - 26, "Less", "mono", 12, DIM))
+        o += [f'<rect x="{lx + 40 + k * 21}" y="{H - 39}" width="16" height="16" rx="4" fill="{HEAT[k]}"/>' for k in range(6)]
+        o.append(c.t(lx + 46 + 6 * 21, H - 26, "More", "mono", 12, DIM))
+        o.append(c.t(32, H - 26, "the crane drops each day into place, then the year clears like a finished line", "mono", 12, DIM))
+        o.append(sample_note(c, H - 8))
         return "".join(o)
 
-    css = ["@keyframes clr{0%,79%{transform:none;opacity:1}85%{transform:scale(1.55);opacity:0}100%{transform:scale(1.55);opacity:0}}",
-           f".mo .cl{{transform-box:fill-box;transform-origin:center;animation:clr {LOOP}s ease-in infinite}}",
-           kf("crane", {0: "transform:translateX(0)", pct(DROP_END): f"transform:translateX({(ncol - 1) * PITCH}px)",
-                        66: f"transform:translateX({(ncol - 1) * PITCH}px)", 95: "transform:translateX(0)", 100: "transform:translateX(0)"}),
-           f".mo .crane{{animation:crane {LOOP}s linear infinite}}",
-           kf("held", {0: "opacity:1", pct(DROP_END): "opacity:1", pct(DROP_END) + .5: "opacity:0", 94: "opacity:0", 96: "opacity:1", 100: "opacity:1"}),
-           f".mo .held{{animation:held {LOOP}s linear infinite}}",
-           kf("sweep", {0: "transform:translateX(0)", 60: "transform:translateX(0)", 76: f"transform:translateX({ncol * PITCH + 160}px)", 100: f"transform:translateX({ncol * PITCH + 160}px)"}),
-           f".mo .sweep{{animation:sweep {LOOP}s ease-in-out infinite}}",
-           kf("tip", {0: "opacity:0;transform:translateY(6px)", pct(DROP_END) + 2: "opacity:0;transform:translateY(6px)", pct(DROP_END) + 5: "opacity:1;transform:none",
-                      78: "opacity:1;transform:none", 81: "opacity:0", 100: "opacity:0"}),
-           f".mo .tip{{animation:tip {LOOP}s ease-out infinite}}",
-           "@keyframes today{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(1.25)}}",
-           ".mo .today{transform-box:fill-box;transform-origin:center;animation:today 1.4s ease-in-out infinite}"]
-    for k in range(ncol):
-        t = pct(col_t[k])
-        css.append(kf(f"c{k}", {0: "transform:translateY(-58px);opacity:0", t: "transform:translateY(-58px);opacity:0",
-                                t + 1.1: "transform:translateY(5px);opacity:1", t + 1.8: "transform:translateY(-2px);opacity:1",
-                                t + 2.4: "transform:none;opacity:1", 100: "transform:none;opacity:1"}))
-        css.append(f".mo .c{k}{{animation:c{k} {LOOP}s cubic-bezier(.5,0,.6,1) infinite}}")
-    return c.render(build, "".join(css))
-
-
-# ------------------------------------------------------------------------------------------------ 7 last 60 days ribbon
-def card_activity(d: dict) -> str:
-    days = d["calendar"]["days"][-60:]
-    vals = [v for _, v in days]
-    mx = max(vals) if vals else 0
-    H, BASE, X0, X1, DX, DY, HMAX = 404, 332, 80, 1150, 34, -22, 150
-    step = (X1 - X0) / (len(days) - 1)
-    c = Card("activity", W, H, "Contribution activity, last 60 days", f"{sum(vals)} contributions in the last 60 days; busiest day {mx}.")
-    c.sample = d["sample"]
-    pts = [(X0 + i * step, BASE - (6 + (v / mx * HMAX if mx else 0))) for i, v in enumerate(vals)]
-    peak_i = max(range(len(vals)), key=lambda i: vals[i]) if mx else None
-
-    def build(static, p):
-        o = [f'<defs><linearGradient id="{p}front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{TANGERINE}" stop-opacity=".95"/>'
-             f'<stop offset=".55" stop-color="#9A4A1C" stop-opacity=".75"/><stop offset="1" stop-color="#2A1A10" stop-opacity=".35"/></linearGradient>'
-             f'<radialGradient id="{p}dot"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="{BUTTER}"/><stop offset="1" stop-color="{BUTTER}" stop-opacity="0"/></radialGradient></defs>',
-             c.heading(40, 52, "08 — last 60 days", "Contribution activity"), c.sample_tag(W - 28, 44)]
-        o.append(c.t(W - 40, 86, f"{sum(vals)} {unit(d)} · {fmt_day(days[0][0], False)} – {fmt_day(days[-1][0], False)}", "mono", 12.5, MUTED, "end"))
-        # isometric floor grid
-        o.append(f'<path d="M{X0} {BASE}H{X1}l{DX * 2} {DY * 2}H{X0 + DX * 2}Z" fill="{PANEL}" stroke="{BORDER}"/>')
-        for i in range(0, len(days), 5):
-            x = X0 + i * step
-            o.append(f'<path d="M{f2(x)} {BASE}l{DX * 2} {DY * 2}" stroke="{BORDER}" stroke-width=".8"/>')
-        o.append(f'<path d="M{X0 + DX} {BASE + DY}H{X1 + DX}" stroke="{BORDER}" stroke-width=".8"/>')
-        for i in range(0, len(days), 10):
-            o.append(c.t(X0 + i * step, BASE + 26, fmt_day(days[i][0], False), "mono", 11, DIM, "middle"))
-        rib = []
-        for i in range(len(pts) - 1):
-            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
-            hh = ((BASE - y0) + (BASE - y1)) / 2 / (HMAX + 6)
-            col = mix(mix(BUTTER, TANGERINE, min(1, hh * 1.4)), "#FFFFFF", .05)
-            rib.append(f'<path d="M{f2(x0)} {f2(y0)}L{f2(x1)} {f2(y1)}l{DX} {DY}L{f2(x0 + DX)} {f2(y0 + DY)}Z" fill="{col}" stroke="{col}" stroke-width=".6"/>')
-        front = "M" + " L".join(f"{f2(x)} {f2(y)}" for x, y in pts) + f" L{f2(pts[-1][0])} {BASE} L{f2(pts[0][0])} {BASE}Z"
-        rib.append(f'<path d="{front}" fill="url(#{p}front)"/>')
-        rib.append(f'<path d="M{f2(pts[-1][0])} {f2(pts[-1][1])}l{DX} {DY}V{BASE + DY}l{-DX} {-DY}Z" fill="{mix(TANGERINE, "#000", .45)}"/>')
-        rib.append('<path d="M' + " L".join(f"{f2(x)} {f2(y)}" for x, y in pts) + f'" stroke="{BUTTER}" stroke-width="1.6" stroke-linejoin="round"/>')
-        o.append(f'<g class="{"" if static else "rise"}" style="transform-origin:0 {BASE}px">{"".join(rib)}</g>')
-        mid = "M" + " L".join(f"{f2(x + DX / 2)} {f2(y + DY / 2)}" for x, y in pts)
-        if peak_i is not None:
-            px, py = pts[peak_i]
-            label = f"peak · {vals[peak_i]} on {fmt_day(days[peak_i][0], False)}"
-            lw = tw(label, "mono", 12) + 22
-            lx = min(max(px + DX / 2 - lw / 2, 40), W - 40 - lw)
-            o.append(f'<g class="{"" if static else "tag"}"><path d="M{f2(px + DX / 2)} {f2(py + DY / 2 - 6)}V{f2(py + DY / 2 - 30)}" stroke="{TEXT}" stroke-dasharray="2 3"/>'
-                     f'<rect x="{f2(lx)}" y="{f2(py + DY / 2 - 58)}" width="{f2(lw)}" height="26" rx="13" fill="{TEXT}"/>'
-                     + c.t(lx + 11, py + DY / 2 - 40.5, label, "mono", 12, INK) + "</g>")
-        if static:
-            if peak_i is not None:
-                o.append(f'<circle cx="{f2(pts[peak_i][0] + DX / 2)}" cy="{f2(pts[peak_i][1] + DY / 2)}" r="11" fill="url(#{p}dot)"/>')
-        else:
-            o.append(f'<circle r="11" fill="url(#{p}dot)" opacity="0"><animate attributeName="opacity" values="0;1" dur=".3s" begin="1.8s" fill="freeze"/>'
-                     f'<animateMotion path="{mid}" dur="10s" begin="1.8s" repeatCount="indefinite"/></circle>')
-        return "".join(o)
-
-    css = ("@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}.mo .rise{animation:rise 1.6s cubic-bezier(.2,.8,.25,1) both}"
-           "@keyframes tagin{0%,60%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}.mo .tag{animation:tagin 2.4s ease-out both}")
+    t_end = ncols * step / LOOP * 100
+    css = (BASE_CSS
+           + f".mo .c{{transform-box:fill-box;transform-origin:center;animation:drop {LOOP}s cubic-bezier(.3,.6,.4,1) infinite backwards}}"
+             "@keyframes drop{0%{transform:translateY(-110px);opacity:0}2%{opacity:1}6%{transform:translateY(0)}7.5%{transform:translateY(-5px)}"
+             "9%{transform:translateY(0)}85%{transform:none;opacity:1}87%{transform:scale(1.3);opacity:1}91%,100%{transform:scale(0);opacity:0}}"
+           + f".mo .trolley{{animation:trolley {LOOP}s linear infinite}}"
+             f"@keyframes trolley{{0%{{transform:translateX(0)}}{f2(t_end)}%,84%{{transform:translateX({gw - cs}px)}}96%,100%{{transform:translateX(0)}}}}"
+             ".mo .held{animation:held .72s steps(1) infinite}@keyframes held{50%{opacity:0}}"
+             ".mo .claw{transform-box:fill-box;transform-origin:top;animation:claw .72s ease-in-out infinite}@keyframes claw{50%{transform:scaleX(1.35)}}"
+           + f".mo .sweep{{animation:sweep 5s 3s linear infinite}}@keyframes sweep{{from{{transform:translateX(0)}}to{{transform:translateX({gw + 320}px)}}}}"
+           + f".mo .tip{{animation:tip {LOOP}s infinite}}@keyframes tip{{0%,22%{{opacity:0}}27%,82%{{opacity:1}}86%,100%{{opacity:0}}}}")
     return c.render(build, css)
 
 
-# ------------------------------------------------------------------------------------------------ 8 trophy cabinet
-TROPHY_TIERS = {  # metric: (bronze, silver, gold)
-    "Commits": (50, 500, 1000), "Stars": (1, 10, 50), "Pull requests": (5, 25, 100), "Repositories": (3, 10, 30),
-    "Followers": (1, 10, 50), "Issues": (1, 10, 50), "Years on GitHub": (1, 3, 5),
-}
-METALS = {
-    "gold": ("#7A4E06", "#FFE48A", "#D49A22", "GOLD"), "silver": ("#5C6168", "#F6F7F8", "#A2A8AF", "SILVER"),
-    "bronze": ("#5E3018", "#F2B27E", "#A65B2C", "BRONZE"), "locked": ("#23262B", "#4A4E56", "#2E3238", "LOCKED"),
-}
+# ------------------------------------------------------------------------------------------------ 7 activity
+def card_activity(d: dict) -> str:
+    H = 400
+    days = d["calendar"]["days"][-60:]
+    vals = [n for _, n in days]
+    mx = max(vals) or 1
+    x0, x1, y1, ht, dx, dy = 90, W - 110, H - 70, 210, 42, -30
+    pts = [(x0 + (x1 - x0) * i / (len(vals) - 1), y1 - ht * v / mx) for i, v in enumerate(vals)]
+    pk = max(range(len(vals)), key=lambda i: vals[i])
+    c = Card("activity", W, H, "Contribution activity, last 60 days",
+             f"{sum(vals)} {unit(d)} from {md(days[0][0])} to {md(days[-1][0])}; peak {vals[pk]} on {md(days[pk][0])}.")
+    c.sample = d["sample"]
+
+    def build(static, p):
+        o = [shell(c, p, "Contribution Activity", "LAST 60 DAYS · 3D")]
+        for k in range(0, 61, 5):  # isometric floor
+            o.append(f'<path d="M{f2(x0 + (x1 - x0) * k / 60)} {y1}l{dx} {dy}" stroke="{BORDER}"/>')
+        for k in range(4):
+            o.append(f'<path d="M{f2(x0 + dx * k / 3)} {f2(y1 + dy * k / 3)}H{f2(x1 + dx * k / 3)}" stroke="{BORDER}"/>')
+        for k in range(1, 5):
+            y = y1 - ht * k / 4
+            o.append(f'<path d="M{x0 + dx} {f2(y + dy)}H{x1 + dx}" stroke="{BORDER}" stroke-dasharray="3 6"/>'
+                     + c.t(x1 + dx + 10, y + dy + 4, str(round(mx * k / 4)), "mono", 11, DIM))
+        roofs = []
+        for i in range(len(pts) - 1):
+            (xa, ya), (xb, yb) = pts[i], pts[i + 1]
+            hgt = (vals[i] + vals[i + 1]) / 2 / mx
+            col = (shade(BUTTER, .35 + .65 * hgt) if hgt < .5 else shade(TANGERINE, .6 + .4 * hgt)) if hgt > 0 else "#24272B"
+            roofs.append(f'<path d="{poly([(xa, ya), (xb, yb), (xb + dx, yb + dy), (xa + dx, ya + dy)])}" fill="{col}" stroke="{BG}" stroke-width=".6"/>')
+        front = "M" + "L".join(f"{f2(x)} {f2(y)}" for x, y in pts) + f"L{x1} {y1}L{x0} {y1}Z"
+        side = poly([pts[-1], (pts[-1][0] + dx, pts[-1][1] + dy), (x1 + dx, y1 + dy), (x1, y1)])
+        ridge = "M" + "L".join(f"{f2(x)} {f2(y)}" for x, y in pts)
+        o.append(f'<defs><linearGradient id="{p}fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{TANGERINE}" stop-opacity=".55"/>'
+                 f'<stop offset="1" stop-color="{TANGERINE}" stop-opacity=".05"/></linearGradient></defs>'
+                 '<g class="up3">' + "".join(roofs) + f'<path d="{side}" fill="{shade(TANGERINE, .35)}"/><path d="{front}" fill="url(#{p}fr)"/>'
+                 f'<path d="{ridge}" stroke="{BUTTER}" stroke-width="2.2" stroke-linejoin="round"/></g>')
+        if not static:  # a marker rides the ridge once the ribbon has risen
+            o.append(f'<circle r="7" fill="{TEXT}" stroke="{TANGERINE}" stroke-width="3" opacity="0"><set attributeName="opacity" to="1" begin="1.6s" fill="freeze"/>'
+                     f'<animateMotion path="{ridge}" dur="8s" begin="1.6s" repeatCount="indefinite"/></circle>')
+        for i in range(0, len(days), 7):
+            o.append(c.t(pts[i][0], y1 + 26, days[i][0].strftime("%d %b"), "mono", 11, DIM, "middle"))
+        if vals[pk]:
+            px_, py_ = pts[pk]
+            lab = f"peak · {vals[pk]}"
+            lw = tw(lab, "mono", 12) + 26
+            o.append(f'<g class="pop"{dl(1.6)}><path d="M{f2(px_)} {f2(py_ - 8)}V{f2(py_ - 34)}" stroke="{TEXT}" stroke-width="1.2"/>'
+                     f'<rect x="{f2(px_ - lw / 2)}" y="{f2(py_ - 62)}" width="{f2(lw)}" height="28" rx="8" fill="{TEXT}"/>'
+                     + c.t(px_, py_ - 43, lab, "mono", 12, BG, "middle") + "</g>")
+        o.append(sample_note(c))
+        return "".join(o)
+
+    css = (BASE_CSS + "@keyframes up3{from{transform:scaleY(0)}}"
+           ".mo .up3{transform-box:fill-box;transform-origin:bottom;animation:up3 1.6s .2s cubic-bezier(.34,1.3,.64,1) both}")
+    return c.render(build, css)
+
+
+# ------------------------------------------------------------------------------------------------ 8 trophies
+TROPHIES = [("Commits", "commits", [1000, 500, 200, 100, 50, 10]), ("Stars", "stars", [200, 100, 50, 20, 10, 1]),
+            ("Pull Requests", "prs", [200, 100, 50, 20, 10, 1]), ("Repositories", "repos", [80, 50, 30, 20, 10, 1]),
+            ("Followers", "followers", [500, 200, 100, 50, 20, 1]), ("Issues", "issues", [100, 50, 30, 20, 10, 1]),
+            ("On GitHub", "years", [6, 5, 4, 3, 2, 1])]
+RANKS = ["SSS", "SS", "S", "AAA", "AA", "A"]
+METAL = {"S": ("#FFE58A", "#D9A520", "#8A5A00"), "A": ("#FFFFFF", "#C9C4BC", "#6E6962"), "B": ("#FFC9A3", "#C9774A", "#6E3A1C")}
 
 
 def card_trophies(d: dict) -> str:
-    values = {"Commits": d["commits"], "Stars": d["stars"], "Pull requests": d["prs"], "Repositories": d["repos"],
-              "Followers": d["followers"], "Issues": d["issues"], "Years on GitHub": d["years"]}
-    rows = []
-    for name, (b, s, g) in TROPHY_TIERS.items():
-        v = values[name]
-        tier = "gold" if v >= g else "silver" if v >= s else "bronze" if v >= b else "locked"
-        nxt = {"locked": ("bronze", b), "bronze": ("silver", s), "silver": ("gold", g), "gold": (None, g)}[tier]
-        prev = {"locked": 0, "bronze": b, "silver": s, "gold": g}[tier]
-        prog = 1.0 if nxt[0] is None else max(0.0, min(1.0, (v - prev) / (nxt[1] - prev)))
-        rows.append((name, v, tier, nxt, prog))
-    rank_order = {"gold": 0, "silver": 1, "bronze": 2, "locked": 3}
-    rows.sort(key=lambda r: (rank_order[r[2]], -r[4]))
-    H = 470
-    c = Card("trophies", W, H, "Trophy cabinet", "; ".join(f"{n}: {t}" for n, _, t, _, _ in rows))
+    H = 360
+    vals = []
+    for name, key, th in TROPHIES:
+        v = int(d[key]) if key == "years" else d[key]
+        vals.append((name, v, th, next((RANKS[i] for i, t in enumerate(th) if v >= t), "B")))
+    c = Card("trophies", W, H, "Trophy cabinet", ", ".join(f"{n}: {v:,} (rank {r})" for n, v, _, r in vals))
     c.sample = d["sample"]
-    pitch = (W - 80) / 7
-
-    def cup(cx, top, p, tier):
-        g = f"url(#{p}m{tier})"
-        dark = METALS[tier][0]
-        return (f'<path d="M{cx - 30} {top}H{cx + 30}V{top + 18}C{cx + 30} {top + 46} {cx + 16} {top + 62} {cx} {top + 64}C{cx - 16} {top + 62} {cx - 30} {top + 46} {cx - 30} {top + 18}Z" fill="{g}"/>'
-                f'<path d="M{cx - 30} {top + 8}C{cx - 50} {top + 8} {cx - 50} {top + 38} {cx - 24} {top + 42}" stroke="{g}" stroke-width="6" fill="none"/>'
-                f'<path d="M{cx + 30} {top + 8}C{cx + 50} {top + 8} {cx + 50} {top + 38} {cx + 24} {top + 42}" stroke="{g}" stroke-width="6" fill="none"/>'
-                f'<ellipse cx="{cx}" cy="{top}" rx="30" ry="5" fill="{dark}"/>'
-                f'<rect x="{cx - 5}" y="{top + 63}" width="10" height="14" fill="{g}"/>'
-                f'<path d="M{cx - 20} {top + 88}L{cx - 14} {top + 76}H{cx + 14}L{cx + 20} {top + 88}Z" fill="{g}"/>')
+    w = (W - 64) / len(vals)
 
     def build(static, p):
-        o = ["<defs>"]
-        for tier, (dk, lt, md, _) in METALS.items():
-            anim = "" if static else (f'<animateTransform attributeName="gradientTransform" type="translate" values="-0.6 0;0.6 0;-0.6 0" dur="5s" repeatCount="indefinite"/>')
-            o.append(f'<linearGradient id="{p}m{tier}" x1="0" x2="1" y1="0" y2="0" spreadMethod="reflect">'
-                     f'<stop offset="0" stop-color="{dk}"/><stop offset=".38" stop-color="{md}"/><stop offset=".5" stop-color="{lt}"/>'
-                     f'<stop offset=".62" stop-color="{md}"/><stop offset="1" stop-color="{dk}"/>{anim}</linearGradient>')
-        o.append(f'<linearGradient id="{p}spot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3D6" stop-opacity=".22"/><stop offset="1" stop-color="#FFF3D6" stop-opacity="0"/></linearGradient>'
-                 f'<linearGradient id="{p}ped" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A2D33"/><stop offset="1" stop-color="#17191C"/></linearGradient></defs>')
-        o.append(c.heading(40, 52, "09 — trophy cabinet", "Auto-ranked from my GitHub numbers"))
-        o.append(c.sample_tag(W - 28, 44))
-        for i, (name, v, tier, nxt, prog) in enumerate(rows):
-            cx = 40 + pitch * i + pitch / 2
-            o.append(f'<path d="M{f2(cx - 10)} 104H{f2(cx + 10)}L{f2(cx + 66)} 338H{f2(cx - 66)}Z" fill="url(#{p}spot)"/>')
-            o.append(f'<rect x="{f2(cx - 4)}" y="98" width="8" height="8" rx="2" fill="{PANEL2}"/>')
-            # pedestal
-            o.append(f'<path d="M{f2(cx - 58)} 316H{f2(cx + 58)}V350H{f2(cx - 58)}Z" fill="url(#{p}ped)"/>'
-                     f'<ellipse cx="{f2(cx)}" cy="316" rx="58" ry="10" fill="#33373E"/>'
-                     f'<path d="M{f2(cx + 58)} 316l10 -6V344l-10 6Z" fill="#111214"/>')
-            o.append(c.t(cx, 340, name, "mono", 11, MUTED, "middle"))
-            # trophy
-            dl = f2(i * .35)
-            trophy = cup(cx, 190, p, tier) + c.t(cx + .8, 218.8, METALS[tier][3], "b7", 10, METALS[tier][1], "middle", ls=1.2) \
-                + c.t(cx, 218, METALS[tier][3], "b7", 10, METALS[tier][0], "middle", ls=1.2)
-            o.append(f'<ellipse cx="{f2(cx)}" cy="306" rx="30" ry="5" fill="#000" opacity=".4"/>')
-            o.append(f'<g class="{"" if static else "float"}" style="animation-delay:-{dl}s">{trophy}</g>')
-            # value + progress to next tier
-            unit = f"{v:.1f}" if name == "Years on GitHub" else fmt_num(int(v))
-            o.append(c.t(cx, 384, unit, "b7", 20, TEXT if tier != "locked" else MUTED, "middle"))
-            bw = 120
-            o.append(f'<rect x="{f2(cx - bw / 2)}" y="398" width="{bw}" height="5" rx="2.5" fill="{PANEL2}"/>')
-            fillw = max(3, bw * prog)
-            bar_col = {"gold": BUTTER, "silver": "#D9DDE2", "bronze": "#E39A62", "locked": DIM}[tier]
-            o.append(f'<rect class="{"" if static else "bar"}" x="{f2(cx - bw / 2)}" y="398" width="{f2(fillw)}" height="5" rx="2.5" fill="{bar_col}" style="animation-delay:{f2(.4 + i * .1)}s"/>')
-            nxt_txt = "top tier" if nxt[0] is None else f"{nxt[0]} at {nxt[1]:g}"
-            o.append(c.t(cx, 424, nxt_txt, "mono", 10.5, DIM, "middle"))
-        return "".join(o)
+        defs, o = [], [shell(c, p, "Trophy Cabinet", "AUTO-RANKED DAILY · 3D")]
+        for k, (name, v, th, r) in enumerate(vals):
+            hi, mid, lo = METAL[r[0]]
+            cx = 32 + w * k + w / 2
+            turn = "" if static else (f'<animateTransform attributeName="gradientTransform" type="translate" values="-.25 0;.25 0;-.25 0" '
+                                      f'dur="5s" begin="{f2(k * .3)}s" repeatCount="indefinite"/>')
+            defs.append(f'<linearGradient id="{p}m{k}" x1="0" x2="1"><stop offset="0" stop-color="{lo}"/><stop offset=".25" stop-color="{mid}"/>'
+                        f'<stop offset=".42" stop-color="{hi}"/><stop offset=".6" stop-color="{mid}"/><stop offset="1" stop-color="{lo}"/>{turn}</linearGradient>'
+                        f'<radialGradient id="{p}sp{k}" cx=".5" cy="0" r="1"><stop offset="0" stop-color="{hi}" stop-opacity=".22"/>'
+                        f'<stop offset="1" stop-color="{hi}" stop-opacity="0"/></radialGradient>')
+            m = f"url(#{p}m{k})"
+            val = f"{v:,} yrs" if name == "On GitHub" else f"{v:,}"
+            o.append(f'<g class="rise"{dl(.15 + k * .08)}>'
+                     f'<path d="M{f2(cx - 44)} 70L{f2(cx - 18)} 70L{f2(cx - 70)} 300H{f2(cx + 70)}L{f2(cx + 18)} 70H{f2(cx + 44)}" fill="url(#{p}sp{k})" opacity=".8"/>'
+                     f'<g class="float"{dl(-k * .5)}>'
+                     f'<path d="M{f2(cx - 40)} 120c-22 0 -24 34 6 40M{f2(cx + 40)} 120c22 0 24 34 -6 40" stroke="{m}" stroke-width="6" stroke-linecap="round"/>'
+                     f'<path d="M{f2(cx - 40)} 112h80c0 46 -16 70 -40 76c-24 -6 -40 -30 -40 -76z" fill="{m}"/>'
+                     f'<ellipse cx="{f2(cx)}" cy="112" rx="40" ry="9" fill="{hi}"/><ellipse cx="{f2(cx)}" cy="113" rx="33" ry="6" fill="{lo}"/>'
+                     f'<path d="M{f2(cx - 6)} 186h12l4 26h-20z" fill="{m}"/><ellipse cx="{f2(cx)}" cy="214" rx="24" ry="6" fill="{m}"/>'
+                     + c.t(cx, 152, r, "b8", 15 if len(r) > 2 else 19, lo, "middle", attrs=' opacity=".9"') + "</g>"
+                     f'<path d="M{f2(cx - 52)} 232h104v50h-104z" fill="{BG2}"/><path d="M{f2(cx - 52)} 232l14 -12h104l-14 12z" fill="#22252A"/>'
+                     f'<path d="M{f2(cx + 52)} 232l14 -12v50l-14 12z" fill="#121315"/>'
+                     + c.t(cx, 252, name, "b7", 14, TEXT, "middle") + c.t(cx, 272, val, "mono", 12, mid, "middle")
+                     + f'<rect x="{f2(cx - 40)}" y="306" width="80" height="4" rx="2" fill="{BORDER}"/>'
+                       f'<rect x="{f2(cx - 40)}" y="306" width="{f2(max(4, 80 * min(1, v / th[0])))}" height="4" rx="2" fill="{mid}" class="grow"{dl(.6 + k * .08)}/>'
+                     "</g>")
+        o.append(sample_note(c))
+        return "<defs>" + "".join(defs) + "</defs>" + "".join(o)
 
-    css = ("@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}.mo .float{animation:float 3.6s ease-in-out infinite}"
-           "@keyframes bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}.mo .bar{transform-box:fill-box;transform-origin:0 50%;animation:bar 1.2s cubic-bezier(.2,.8,.3,1) both}")
-    return c.render(build, css)
+    return c.render(build, BASE_CSS + "@keyframes float{50%{transform:translateY(-6px)}}.mo .float{animation:float 4s ease-in-out infinite}")
 
 
 # ------------------------------------------------------------------------------------------------ 9 achievements
-ACH_GLYPHS = {
-    "Pull Shark": '<path d="M5 26c6-3 9-3 13 0s7 3 13 0"/><path d="M12 21c2-8 7-13 15-14-3 4-4 9-3 14"/>',
-    "Quickdraw": '<circle cx="18" cy="19" r="9"/><path d="M18 14v5l3 2M15 6h6M18 6v4"/>',
-    "YOLO": '<path d="M9 25c0-8 4-15 9-18 5 3 9 10 9 18Z"/><path d="M14 25l-3 5M22 25l3 5"/><circle cx="18" cy="15" r="2.5"/>',
-    "Pair Extraordinaire": '<circle cx="13" cy="13" r="4"/><circle cx="23" cy="13" r="4"/><path d="M6 27c1-5 4-7 7-7s5 1 6 3M17 23c1-2 3-3 6-3 3 0 6 2 7 7"/>',
-    "Starstruck": '<path d="M18 6l3.5 7.4 8 1-5.9 5.5 1.5 8L18 24l-7.1 3.9 1.5-8L6.5 14.4l8-1Z"/>',
-    "Galaxy Brain": '<path d="M18 9c-4-3-10-1-10 4-3 1-3 6 0 7 0 4 5 6 8 4 1 2 3 2 4 0 3 2 8 0 8-4 3-1 3-6 0-7 0-5-6-7-10-4Z"/><path d="M18 9v15"/>',
-    "Public Sponsor": '<path d="M18 28S7 21 7 13.5C7 10 9.5 8 12.5 8c2.4 0 4.2 1.4 5.5 3.4C19.3 9.4 21.1 8 23.5 8 26.5 8 29 10 29 13.5 29 21 18 28 18 28Z"/>',
-    "Arctic Code Vault Contributor": '<path d="M18 6v24M8 12l20 12M8 24l20-12"/><path d="M15 8l3 3 3-3M15 28l3-3 3 3"/>',
-    "Open Sourcerer": '<path d="M9 27 23 13"/><path d="M24 6l1.5 3.5L29 11l-3.5 1.5L24 16l-1.5-3.5L19 11l3.5-1.5Z"/>',
-}
 DEFAULT_ACH = ["Pull Shark", "Quickdraw", "YOLO", "Pair Extraordinaire", "Starstruck", "Galaxy Brain"]
 
 
-def hexagon(cx, cy, r) -> str:
-    pts = [(cx + r * math.cos(math.radians(60 * k - 90)), cy + r * math.sin(math.radians(60 * k - 90))) for k in range(6)]
-    return "M" + "L".join(f"{f2(x)} {f2(y)}" for x, y in pts) + "Z"
+def ach_glyph(name: str, cx: float, cy: float, col: str) -> str:
+    k = name.lower()
+    if "shark" in k:
+        return (f'<path d="M{cx - 20} {cy + 8}Q{cx - 4} {cy - 4} {cx + 3} {cy - 20}Q{cx + 7} {cy - 2} {cx + 20} {cy + 8}Z" fill="{col}"/>'
+                f'<path d="M{cx - 24} {cy + 14}q6 -5 12 0t12 0t12 0t12 0" stroke="{col}" stroke-width="2.4"/>')
+    if "yolo" in k:
+        return f'<path d="M{cx + 4} {cy - 22}L{cx - 11} {cy + 3}H{cx}L{cx - 5} {cy + 22}L{cx + 12} {cy - 4}H{cx + 1}Z" fill="{col}"/>'
+    if "quickdraw" in k:
+        return (f'<circle cx="{cx}" cy="{cy}" r="14" stroke="{col}" stroke-width="2.4"/><circle cx="{cx}" cy="{cy}" r="4" fill="{col}"/>'
+                f'<path d="M{cx} {cy - 24}V{cy - 10}M{cx} {cy + 10}V{cy + 24}M{cx - 24} {cy}H{cx - 10}M{cx + 10} {cy}H{cx + 24}" stroke="{col}" stroke-width="2.4"/>')
+    if "pair" in k:
+        return f'<circle cx="{cx - 8}" cy="{cy}" r="14" stroke="{col}" stroke-width="2.4"/><circle cx="{cx + 8}" cy="{cy}" r="14" fill="{col}" fill-opacity=".85"/>'
+    if "star" in k or "sourcerer" in k:
+        pts = [(cx + (22 if i % 2 == 0 else 10) * math.cos(math.pi * i / 5 - math.pi / 2),
+                cy + (22 if i % 2 == 0 else 10) * math.sin(math.pi * i / 5 - math.pi / 2)) for i in range(10)]
+        return f'<path d="{poly(pts)}" fill="{col}"/>'
+    if "galaxy" in k:
+        return f'<path d="M{cx} {cy}m-3 0a3 3 0 1 1 6 0a8 8 0 1 1 -16 0a13 13 0 1 1 26 0a18 18 0 1 1 -36 0" stroke="{col}" stroke-width="2.4"/>'
+    if "heart" in k or "sponsor" in k:
+        return f'<path d="M{cx} {cy + 16}C{cx - 28} {cy - 2} {cx - 13} {cy - 24} {cx} {cy - 9}C{cx + 13} {cy - 24} {cx + 28} {cy - 2} {cx} {cy + 16}Z" fill="{col}"/>'
+    if "arctic" in k:
+        return "".join(f'<path d="M{cx} {cy}L{f2(cx + 22 * math.cos(math.radians(a)))} {f2(cy + 22 * math.sin(math.radians(a)))}" stroke="{col}" stroke-width="2.4"/>'
+                       for a in range(0, 360, 60))
+    return f'<path d="M{cx} {cy - 18}L{cx + 15} {cy - 9}V{cy + 9}L{cx} {cy + 18}L{cx - 15} {cy + 9}V{cy - 9}Z" stroke="{col}" stroke-width="2.4"/>'
 
 
 def card_achievements(d: dict) -> str:
-    earned = d["achievements"]
-    slots = list(earned[:8])
-    for name in DEFAULT_ACH:
-        if len(slots) >= 6:
-            break
-        if name not in [n for n, _ in slots]:
-            slots.append((name, 0))
-    H = 330
+    H = 300
+    earned = d["achievements"][:8]
+    locked = not earned
+    shown = [(n, 1) for n in DEFAULT_ACH] if locked else earned
+    sub = "NONE UNLOCKED YET" if locked else f"{len(earned)} UNLOCKED"
     c = Card("achievements", W, H, "GitHub achievements",
-             ("Earned: " + ", ".join(f"{n} x{t}" for n, t in earned)) if earned else "No public achievements yet; showing the common ones locked.")
-    n = len(slots)
-    pitch = min(170, (W - 120) / n)
-    x0 = W / 2 - pitch * (n - 1) / 2
-    fills = [TANGERINE, BUTTER, SAGE, BLUSH, "#E8C9A0", "#B8E3BC", "#FFC08F", "#FFD9A0"]
+             "No public GitHub achievements yet." if locked else ", ".join(f"{n}" + (f" x{t}" if t > 1 else "") for n, t in earned))
+    c.sample = d["sample"] and not locked
+    n = len(shown)
+    w = (W - 64) / max(n, 4)
+    off = (W - 64 - w * n) / 2
+
+    def hexp(cx, cy, r):
+        return poly([(cx + r * math.cos(math.radians(a - 90)), cy + r * math.sin(math.radians(a - 90))) for a in range(0, 360, 60)])
 
     def build(static, p):
-        o = [c.heading(40, 52, "10 — achievements", "GitHub achievements")]
-        o.append(c.t(W - 40, 52, f"{len(earned)} earned" if earned else "none public yet · locked below", "mono", 13, MUTED, "end"))
-        for i, (name, tier) in enumerate(slots):
-            cx, cy = x0 + i * pitch, 178
-            got = tier > 0
-            col = fills[i % len(fills)]
-            if got:
-                badge = (f'<path d="{hexagon(cx + 4, cy + 6, 58)}" fill="#000" opacity=".35"/>'
-                         f'<path d="{hexagon(cx, cy, 58)}" fill="{mix(col, "#000", .25)}"/>'
-                         f'<path d="{hexagon(cx, cy, 50)}" fill="{col}"/>'
-                         f'<path d="{hexagon(cx, cy - 2, 44)}" fill="#fff" opacity=".18"/>'
-                         f'<g transform="translate({f2(cx - 27)} {f2(cy - 27)}) scale(1.5)" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{ACH_GLYPHS.get(name, ACH_GLYPHS["Starstruck"])}</g>')
-                if tier > 1:
-                    badge += (f'<rect x="{f2(cx + 22)}" y="{f2(cy + 30)}" width="36" height="22" rx="11" fill="{INK}" stroke="{col}" stroke-width="1.5"/>'
-                              + c.t(cx + 40, cy + 45.5, f"x{tier}", "b7", 13, col, "middle"))
+        o = [shell(c, p, "GitHub Achievements", sub)]
+        for k, (name, tier) in enumerate(shown):
+            cx, cy = 32 + off + w * k + w / 2, 150 if locked else 158
+            if locked:
+                b = (f'<path d="{hexp(cx, cy, 62)}" fill="{BG2}" stroke="{BORDER}" stroke-width="1.5" stroke-linejoin="round"/>'
+                     f'<path d="{hexp(cx, cy, 50)}" stroke="{BORDER}" stroke-dasharray="3 4"/><g opacity=".55">{ach_glyph(name, cx, cy, DIM)}</g>'
+                     f'<circle cx="{f2(cx + 40)}" cy="{cy + 38}" r="13" fill="{BG}" stroke="{BORDER}"/>'
+                     f'<rect x="{f2(cx + 34.5)}" y="{cy + 37}" width="11" height="8" rx="2" fill="{MUTED}"/>'
+                     f'<path d="M{f2(cx + 36.5)} {cy + 37}v-3a3.5 3.5 0 0 1 7 0v3" stroke="{MUTED}" stroke-width="1.6"/>')
             else:
-                badge = (f'<path d="{hexagon(cx, cy, 56)}" fill="{PANEL}" stroke="{BORDER}" stroke-width="1.5" stroke-dasharray="5 5"/>'
-                         f'<g transform="translate({f2(cx - 27)} {f2(cy - 27)}) scale(1.5)" fill="none" stroke="{DIM}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{ACH_GLYPHS.get(name, ACH_GLYPHS["Starstruck"])}</g>'
-                         f'<g transform="translate({f2(cx + 22)} {f2(cy + 26)})"><rect width="24" height="24" rx="7" fill="{PANEL2}" stroke="{BORDER}"/>'
-                         f'<rect x="7" y="11" width="10" height="8" rx="2" fill="{MUTED}"/><path d="M9 11V9a3 3 0 0 1 6 0v2" stroke="{MUTED}" stroke-width="1.6"/></g>')
-            spin = "" if static else f' class="spin" style="animation-delay:{f2(.15 + i * .12)}s"'
-            flip = "" if static else f' class="flip" style="animation-delay:{f2(2.2 + i * 1.3)}s"'
-            o.append(f'<g{spin}><g{flip}>{badge}</g></g>')
-            names = wrap(name, "b5", 14, pitch - 18)
-            for k, line in enumerate(names[:2]):
-                o.append(c.t(cx, 266 + k * 18, line, "b5", 14, TEXT if got else MUTED, "middle"))
-            if not got:
-                o.append(c.t(cx, 266 + len(names[:2]) * 18, "not earned yet", "mono", 10.5, DIM, "middle"))
+                rc = {2: "#C98A5B", 3: "#D6D2CB", 4: BUTTER}.get(min(tier, 4), BORDER)
+                b = (f'<path d="{hexp(cx, cy, 62)}" fill="{BG2}" stroke="{rc}" stroke-width="{3 if tier > 1 else 1.5}" stroke-linejoin="round"/>'
+                     f'<path d="{hexp(cx, cy, 50)}" stroke="{BORDER}" stroke-dasharray="3 4"/>{ach_glyph(name, cx, cy, [TANGERINE, BUTTER, SAGE, BLUSH][k % 4])}')
+                if tier > 1:
+                    b += (f'<rect x="{f2(cx + 26)}" y="{cy - 66}" width="38" height="24" rx="12" fill="{rc}"/>'
+                          + c.t(cx + 45, cy - 49, f"x{tier}", "mono", 12, BG, "middle"))
+            o.append(f'<g class="flip" style="animation-delay:{f2(.3 + k * .12)}s,{f2(2.5 + k * 1.3)}s;transform-origin:{f2(cx)}px {cy}px">{b}</g>')
+            o.append(c.t(cx, cy + 96, name, "b7", 15, MUTED if locked else TEXT, "middle", cls="rise", attrs=dl(.5 + k * .12)))
+            if locked:
+                o.append(c.t(cx, cy + 116, "not earned yet", "mono", 11, DIM, "middle", cls="rise", attrs=dl(.5 + k * .12)))
+        o.append(sample_note(c))
         return "".join(o)
 
-    css = ("@keyframes spin{from{transform:rotate(-200deg) scale(.2);opacity:0}to{transform:none;opacity:1}}"
-           ".mo .spin{transform-box:fill-box;transform-origin:center;animation:spin 1s cubic-bezier(.2,.8,.3,1.15) both}"
-           "@keyframes flip{0%,90%,100%{transform:scaleX(1)}95%{transform:scaleX(-1)}}"
-           ".mo .flip{transform-box:fill-box;transform-origin:center;animation:flip 9s ease-in-out infinite}")
+    css = (BASE_CSS + ".mo .flip{animation:fin 1s cubic-bezier(.34,1.56,.64,1) both,spin 12s ease-in-out infinite}"
+           "@keyframes fin{from{opacity:0;transform:scale(.3) rotate(-40deg)}}"
+           "@keyframes spin{0%,90%,100%{transform:scaleX(1)}93%{transform:scaleX(-1)}96%{transform:scaleX(1)}}")
     return c.render(build, css)
 
 
-# ------------------------------------------------------------------------------------------------ 10 impact
+# ------------------------------------------------------------------------------------------------ 10 impact (in place of competitive programming)
 def card_impact(d: dict) -> str:
-    H, Y, CH, GAP = 360, 104, 222, 20
-    cw = (W - 80 - GAP * 3) / 4
-    cols = [TANGERINE, BLUSH, SAGE, BUTTER]
-    c = Card("impact", W, H, "Impact by the numbers", "; ".join(f"{m['value']} {m['label']} ({m['note']})" for m in IMPACT))
+    H = 300
+    c = Card("impact", W, H, "Impact by the numbers", "; ".join(f"{it['value']} {it['name']} ({it['note']})" for it in IMPACT))
+    w = (W - 64 - 3 * 16) / 4
 
     def build(static, p):
-        o = ["<defs>"]
-        for i in range(4):
-            x = 40 + i * (cw + GAP)
-            o.append(f'<clipPath id="{p}ic{i}"><rect x="{f2(x)}" y="{Y}" width="{f2(cw)}" height="{CH}" rx="18"/></clipPath>')
-        o.append(f'<linearGradient id="{p}shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/>'
-                 f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>')
-        o.append(c.heading(40, 52, "11 — impact", "Numbers from the work"))
-        o.append(c.t(W - 40, 52, "from my résumé", "mono", 13, MUTED, "end"))
-        for i, m in enumerate(IMPACT):
-            x = 40 + i * (cw + GAP)
-            col = cols[i]
-            inner = [f'<rect x="{f2(x)}" y="{Y}" width="{f2(cw)}" height="{CH}" rx="18" fill="{col}"/>',
-                     f'<g opacity=".1">{glyph(m["glyph"], x + cw - 128, Y + CH - 128, 140, INK, 2.2)}</g>',
-                     c.t(x + 24, Y + 76, m["value"], "b8", 58, INK, ls=-2),
-                     c.t(x + 24, Y + 108, m["label"], "b7", 18, INK, ls=-.2)]
-            for k, line in enumerate(wrap(m["note"], "mono", 11.5, cw - 48)[:2]):
-                inner.append(c.t(x + 24, Y + 134 + k * 17, line, "mono", 11.5, mix(INK, col, .3)))
-            bw = cw - 48
-            inner.append(c.t(x + 24 + bw, Y + CH - 34, m["bar_label"], "mono", 11, INK, "end"))
-            inner.append(f'<rect x="{f2(x + 24)}" y="{Y + CH - 26}" width="{f2(bw)}" height="6" rx="3" fill="{INK}" fill-opacity=".14"/>')
-            inner.append(f'<rect class="{"" if static else "fillbar"}" x="{f2(x + 24)}" y="{Y + CH - 26}" width="{f2(bw * m["bar"])}" height="6" rx="3" fill="{INK}" '
-                         f'style="animation-delay:{f2(.3 + i * .15)}s"/>')
-            if not static:
-                inner.append(f'<g clip-path="url(#{p}ic{i})"><rect class="shine" x="{f2(x - 160)}" y="{Y - 40}" width="110" height="{CH + 80}" '
-                             f'fill="url(#{p}shine)" transform="rotate(18 {f2(x)} {Y})" style="animation-delay:{f2(i * 1.1)}s"/></g>')
-            o.append(f'<g class="{"" if static else "bob"}" style="animation-delay:-{f2(i * .8)}s">{"".join(inner)}</g>')
+        o = [shell(c, p, "Impact by the Numbers", "FROM MY RÉSUMÉ"),
+             f'<defs><linearGradient id="{p}sh" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+             f'<stop offset=".5" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>']
+        for k, it in enumerate(IMPACT):
+            col = [TANGERINE, BLUSH, SAGE, BUTTER][k % 4]
+            x = 32 + k * (w + 16)
+            o.append(f'<defs><linearGradient id="{p}cc{k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{shade(col, 1.15)}"/>'
+                     f'<stop offset="1" stop-color="{col}"/></linearGradient>'
+                     f'<clipPath id="{p}ck{k}"><rect x="{f2(x)}" y="78" width="{f2(w)}" height="196" rx="18"/></clipPath></defs>'
+                     f'<g class="rise"{dl(.15 + k * .1)}><g class="hover"{dl(-k * .7)}>'
+                     f'<rect x="{f2(x)}" y="78" width="{f2(w)}" height="196" rx="18" fill="url(#{p}cc{k})"/>'
+                     f'<g clip-path="url(#{p}ck{k})"><g opacity=".14" transform="rotate(-14 {f2(x + w - 50)} 200)">{glyph(it["glyph"], x + w - 128, 122, 136, INK, 2.2)}</g>'
+                     f'<rect x="{f2(x)}" y="78" width="{f2(w * .5)}" height="196" fill="url(#{p}sh)" class="shine"{dl(k * .8)}/></g>'
+                     f'<rect x="{f2(x + 20)}" y="98" width="46" height="46" rx="12" fill="{INK}"/>{glyph(it["glyph"], x + 31, 109, 24, col, 2)}'
+                     + c.t(x + 80, 127, it["name"], "b8", 18, INK)
+                     + c.t(x + 20, 210, it["value"], "b8", 54, INK, ls=-2)
+                     + c.t(x + 22, 234, it["note"], "mono", 12, INK, attrs=' opacity=".75"')
+                     + f'<rect x="{f2(x + 20)}" y="250" width="{f2(w - 40)}" height="7" rx="3.5" fill="{INK}" opacity=".18"/>'
+                       f'<rect x="{f2(x + 20)}" y="250" width="{f2((w - 40) * it["bar"])}" height="7" rx="3.5" fill="{INK}" class="grow"{dl(.6 + k * .1)}/></g></g>')
         return "".join(o)
 
-    css = ("@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}.mo .bob{animation:bob 4.2s ease-in-out infinite}"
-           "@keyframes fillbar{from{transform:scaleX(0)}to{transform:scaleX(1)}}"
-           ".mo .fillbar{transform-box:fill-box;transform-origin:0 50%;animation:fillbar 1.4s cubic-bezier(.2,.8,.3,1) both}"
-           "@keyframes shine{0%,62%{transform:translateX(0)}84%,100%{transform:translateX(480px)}}.mo .shine{animation:shine 6s ease-in-out infinite}")
-    return c.render(build, css)
+    return c.render(build, BASE_CSS + "@keyframes hover{50%{transform:translateY(-5px)}}.mo .hover{animation:hover 5s ease-in-out infinite}")
 
 
 # ------------------------------------------------------------------------------------------------ 11 projects
+LANG_COLORS = {"TypeScript": "#3178c6", "JavaScript": "#f1e05a", "Python": "#3572A5", "HTML": "#e34c26", "CSS": "#663399", "PHP": "#4F5D95"}
+
+
 def card_project(d: dict, i: int, pr: dict) -> str:
-    H = 212
-    col = [TANGERINE, BLUSH, SAGE, BUTTER][i % 4]
+    H = 230
+    col = [TANGERINE, BUTTER, SAGE, BLUSH][i % 4]
     c = Card(f"project{i}", HALF, H, pr["repo"], f"{pr['desc']} Built with {', '.join(title_of(t) for t in pr['tech'])}. Live at {pr['url']}.", frame=False)
-    host = pr["url"].split("//", 1)[1]
+    lines = wrap(pr["desc"], "b5", 16, HALF - 80)
+    if len(lines) > 2:
+        print(f"! project {pr['repo']}: description needs {len(lines)} lines, only 2 fit", file=sys.stderr)
+    lang_col = d.get("lang_colors", {}).get(pr["lang"]) or LANG_COLORS.get(pr["lang"], "#8B8B8B")
 
     def build(static, p):
-        o = [f'<defs><clipPath id="{p}pc"><rect x="1" y="1" width="{HALF - 2}" height="{H - 2}" rx="18"/></clipPath>'
-             f'<linearGradient id="{p}shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".45"/>'
+        nw = tw(pr["repo"], "b8", 22)
+        o = [f'<defs><linearGradient id="{p}rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{shade(col, 1.18)}"/><stop offset="1" stop-color="{col}"/></linearGradient>'
+             f'<clipPath id="{p}rc"><rect width="{HALF}" height="{H}" rx="20"/></clipPath>'
+             f'<linearGradient id="{p}sh" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".4"/>'
              f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>',
-             f'<rect x="1" y="1" width="{HALF - 2}" height="{H - 2}" rx="18" fill="{col}"/>']
-        o.append(f'<g opacity=".11">{glyph(pr["mark"], HALF - 168, 40, 178, INK, 2.4)}</g>')
-        o.append(glyph("repo", 26, 26, 22, INK, 1.8))
-        o.append(c.t(58, 44, pr["repo"], "b7", 22, INK, ls=-.4))
-        cx = 58 + tw(pr["repo"], "b7", 22, -.4) + 12
-        chip_w = tw("Live", "mono", 11.5) + 30
-        o.append(f'<rect x="{f2(cx)}" y="26" width="{f2(chip_w)}" height="22" rx="11" stroke="{INK}" stroke-opacity=".55"/>'
-                 + c.t(cx + 11, 41, "Live", "mono", 11.5, INK)
-                 + f'<path d="M{f2(cx + chip_w - 16)} 41.5l6-6M{f2(cx + chip_w - 15)} 35.5h5v5" stroke="{INK}" stroke-width="1.4" stroke-linecap="round"/>')
-        o.append(c.t(58, 68, host, "mono", 12, mix(INK, col, .3)))
-        for k, line in enumerate(wrap(pr["desc"], "b5", 15.5, HALF - 60)[:2]):
-            o.append(c.t(28, 106 + k * 22, line, "b5", 15.5, INK))
-        # language pill + tech chips
-        lw = tw(pr["lang"], "mono", 12.5) + 34
-        o.append(f'<rect x="26" y="160" width="{f2(lw)}" height="28" rx="14" fill="{INK}" fill-opacity=".1"/><circle cx="41" cy="174" r="5" fill="{INK}"/>'
-                 + c.t(52, 178.5, pr["lang"], "mono", 12.5, INK))
-        x = 26 + lw + 10
-        for k, slug in enumerate(pr["tech"]):
-            logo_col = readable_on(brand(slug), "#FFF8EF", 3.0)
-            cls = "" if static else f' class="chip" style="animation-delay:{f2(.3 + k * .12)}s"'
-            o.append(f'<g{cls}><circle cx="{f2(x + 14)}" cy="174" r="14" fill="#FFF8EF" fill-opacity=".82"/>{icon(slug, x + 5, 165, 18, logo_col)}</g>')
-            x += 34
-        if not static:
-            o.append(f'<g clip-path="url(#{p}pc)"><rect class="shine" x="-180" y="-30" width="120" height="{H + 60}" fill="url(#{p}shine)" '
-                     f'transform="rotate(16 0 0)" style="animation-delay:{f2(i * 1.4)}s"/></g>')
+             f'<rect width="{HALF}" height="{H}" rx="20" fill="url(#{p}rg)"/>',
+             f'<g clip-path="url(#{p}rc)"><circle cx="{HALF - 40}" cy="-10" r="120" fill="#fff" opacity=".12"/>'
+             f'<circle cx="{HALF - 120}" cy="{H + 40}" r="90" fill="{INK}" opacity=".06"/>'
+             f'<rect width="{f2(HALF * .4)}" height="{H}" fill="url(#{p}sh)" class="shine"{dl(i * .9)}/></g>',
+             glyph("repo", 32, 33, 24, INK, 2),
+             c.t(64, 53, pr["repo"], "b8", 22, INK),
+             f'<rect x="{f2(76 + nw)}" y="35" width="58" height="24" rx="12" stroke="{INK}" stroke-opacity=".4"/>'
+             + c.t(105 + nw, 52, "Live", "mono", 11, INK, "middle"),
+             f'<circle cx="{HALF - 46}" cy="46" r="18" fill="{INK}"/><path d="M{HALF - 52} 52l12 -12M{HALF - 49} 40h9v9" stroke="{col}" stroke-width="2.2" class="nudge"/>']
+        for k, ln in enumerate(lines[:2]):
+            o.append(c.t(34, 100 + k * 24, ln, "b5", 16, INK, attrs=' opacity=".8"'))
+        o.append(f'<rect x="28" y="{H - 58}" width="{f2(tw(pr["lang"], "mono", 13) + 44)}" height="30" rx="15" fill="{INK}"/>'
+                 f'<circle cx="46" cy="{H - 43}" r="6" fill="{lang_col}"/>' + c.t(60, H - 38.5, pr["lang"], "mono", 13, TEXT))
+        x = HALF - 34 - len(pr["tech"]) * 38 + 8
+        for k, s in enumerate(pr["tech"]):
+            o.append(f'<g class="pop"{dl(.3 + k * .08)}><rect x="{x}" y="{H - 62}" width="32" height="32" rx="9" fill="{INK}"/>{chip_icon(s, x + 7, H - 55, 18)}</g>')
+            x += 38
         return "".join(o)
 
-    css = ("@keyframes shine{0%,60%{transform:translateX(0)}86%,100%{transform:translateX(900px)}}.mo .shine{animation:shine 6.5s ease-in-out infinite}"
-           "@keyframes chip{0%{opacity:0;transform:scale(.3)}70%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:none}}"
-           ".mo .chip{transform-box:fill-box;transform-origin:center;animation:chip .6s ease-out both}")
-    return c.render(build, css)
+    return c.render(build, BASE_CSS + "@keyframes ng{0%,60%,100%{transform:none}30%{transform:translate(3px,-3px)}}.mo .nudge{animation:ng 2.4s ease-in-out infinite}")
 
 
 # ------------------------------------------------------------------------------------------------ 12 links + footer
 def card_button(label: str, slug: str, i: int) -> str:
-    BW_, BH = 176, 60
+    BW_, BH = 180, 56
     c = Card(f"btn{i}", BW_, BH, label, f"{label} link", frame=False)
-    lw = tw(label, "b7", 15.5)
-    total = 22 + 10 + lw
-    x0 = (BW_ - total) / 2
 
     def build(static, p):
-        col = brand(slug)
-        if slug in ("ah",):
-            col = None
-        o = [f'<defs><linearGradient id="{p}ul" x1="0" x2="1"><stop offset="0" stop-color="{TANGERINE}"/><stop offset="1" stop-color="{BUTTER}"/></linearGradient></defs>',
-             f'<rect x="1" y="1" width="{BW_ - 2}" height="{BH - 2}" rx="15" fill="{PANEL}" stroke="{BORDER}"/>',
-             icon(slug, x0, 18, 22, col if slug not in ("ah", "habitrec", "bizomatic", "author", "resume") else None),
-             c.t(x0 + 32, 35, label, "b7", 15.5, TEXT)]
-        ul = f'M{f2(x0 + 32)} 45.5H{f2(x0 + 32 + lw)}'
-        o.append(f'<path d="{ul}" stroke="url(#{p}ul)" stroke-width="6" stroke-linecap="round" opacity=".22" class="{"" if static else "glow"}" style="animation-delay:{f2(i * .3)}s"/>')
-        o.append(f'<path d="{ul}" stroke="url(#{p}ul)" stroke-width="2" stroke-linecap="round" class="{"" if static else "line"}" '
-                 f'pathLength="100" stroke-dasharray="100" style="animation-delay:{f2(i * .3)}s"/>')
-        return "".join(o)
+        return (f'<rect x=".5" y=".5" width="{BW_ - 1}" height="{BH - 1}" rx="14" fill="{BG}" stroke="{BORDER}"/>'
+                + chip_icon(slug, 18, 16, 24) + c.t(54, 34, label, "b7", 16, TEXT)
+                + f'<rect x="14" y="{BH - 4}" width="{BW_ - 28}" height="3" rx="1.5" fill="{[TANGERINE, BUTTER, SAGE, BLUSH][i % 4]}" class="glow"{dl(i * .3)}/>')
 
-    css = ("@keyframes line{0%{stroke-dashoffset:100}40%,80%{stroke-dashoffset:0}100%{stroke-dashoffset:-100}}.mo .line{animation:line 3.6s ease-in-out infinite}"
-           "@keyframes glow{0%,100%{opacity:.08}50%{opacity:.4}}.mo .glow{animation:glow 3.6s ease-in-out infinite}")
-    return c.render(build, css)
+    return c.render(build, "@keyframes glow{0%,100%{opacity:.25}50%{opacity:1}}.mo .glow{animation:glow 2.1s ease-in-out infinite}")
 
 
 def card_footer(d: dict) -> str:
-    H = 124
-    c = Card("footer", W, H, "Thanks for stopping by", FOOTER)
-    size = 20
-    prompt = "~ $ "
-    full = tw(prompt + FOOTER, "mono", size)
-    x0 = (W - full) / 2
+    H = 110
+    c = Card("footer", W, H, "Thanks for stopping by", FOOTER, frame=False)
+    wpx = tw(FOOTER, "mono", 18)
+    x = (W - wpx) / 2
 
     def build(static, p):
-        o = [c.t(x0, 62, prompt, "mono", size, SAGE),
-             typewriter(c, p, x0 + tw(prompt, "mono", size), 62, [FOOTER], "mono", size, TEXT, TANGERINE, static, each=11.0, cps=.06),
-             c.t(W / 2, 96, f"{PROFILE['website'].split('//')[1]} · cards rendered {fmt_day(TODAY)}", "mono", 12, DIM, "middle")]
-        return "".join(o)
+        if static:
+            return c.t(x, 62, FOOTER, "mono", 18, MUTED)
+        return (f'<clipPath id="{p}ft"><rect x="{f2(x - 2)}" y="36" width="{f2(wpx + 4)}" height="40" class="type"/></clipPath>'
+                + c.t(x, 62, FOOTER, "mono", 18, MUTED, attrs=f' clip-path="url(#{p}ft)"'))
 
-    return c.render(build, BLINK)
+    return c.render(build, f".mo .type{{transform-box:fill-box;transform-origin:left;animation:type 4s steps({len(FOOTER)}) infinite alternate}}"
+                           "@keyframes type{from{transform:scaleX(0)}55%,to{transform:scaleX(1)}}")
 
 
 # ------------------------------------------------------------------------------------------------ README
@@ -1627,43 +1517,33 @@ def link_file(label: str) -> str:
 
 def readme(d: dict, files: dict) -> str:
     def img(f, alt, width):
-        return f'<img src="profile/cards/{f}" width="{width}" alt="{esc(alt)}"/>'
-    views = (f'<img src="https://komarev.com/ghpvc/?username={USER}&amp;color=FF8A3D&amp;style=flat-square&amp;label=profile+views" alt="Profile views"/>')
-    projects = "".join('<a href="' + esc(p["url"]) + '">' + img("project-" + p["repo"] + ".svg", p["repo"] + ": " + p["desc"], "49%") + "</a>"
-                       + (" " if i % 2 == 0 else "<br/>\n") for i, p in enumerate(PROJECTS))
-    buttons = "\n".join('<a href="' + esc(url) + '">' + img(link_file(label), label, "13.4%") + "</a>" for label, url, _ in LINKS)
-    return f"""<!-- Generated by profile/render.py. Edit the script, not this file. -->
-<div align="center">
+        return '<img src="./profile/cards/' + f + '" width="' + width + '" alt="' + esc(alt) + '" />'
 
-{img("header.svg", f"{PROFILE['name']}: " + " · ".join(PROFILE['roles']), "100%")}
+    def link(url, inner):
+        return '<a href="' + esc(url) + '">' + inner + "</a>"
 
-{views}
-
-{img("about.svg", "About me, as a chat", "100%")}
-
-{img("stack.svg", "Tech stack: 36 tools on three rings", "100%")}
-
-{img("stats.svg", "GitHub stats and rank", "49%")} {img("languages.svg", "Most used languages", "49%")}
-
-{img("streak.svg", "Contribution streak", "100%")}
-
-{img("tetris.svg", "Contribution calendar, dropped in like Tetris", "100%")}
-
-{img("activity.svg", "Contribution activity, last 60 days", "100%")}
-
-{img("trophies.svg", "Trophy cabinet", "100%")}
-
-{img("achievements.svg", "GitHub achievements", "100%")}
-
-{img("impact.svg", "Impact by the numbers", "100%")}
-
-{projects}
-{buttons}
-
-{img("footer.svg", FOOTER, "100%")}
-
-</div>
-"""
+    def row(*items):
+        return '<p align="center">\n  ' + "\n  ".join(items) + "\n</p>"
+    views = ('<img src="https://komarev.com/ghpvc/?username=' + USER
+             + '&amp;label=PROFILE%20VIEWS&amp;color=FF8A3D&amp;style=flat-square" alt="Profile views" />')
+    rows = [
+        row(img("header.svg", PROFILE["name"] + ": " + " · ".join(PROFILE["roles"]), "100%")),
+        row(views),
+        row(img("about.svg", "About me, written as a chat", "100%")),
+        row(img("stack.svg", "Tech stack", "100%")),
+        row(img("stats.svg", "GitHub stats", "49%"), img("languages.svg", "Most used languages", "49%")),
+        row(img("streak.svg", "Contribution streak", "100%")),
+        row(img("tetris.svg", "Contribution graph: Contribution Tetris", "100%")),
+        row(img("activity.svg", "Contribution activity, last 60 days", "100%")),
+        row(img("trophies.svg", "GitHub trophies", "100%")),
+        row(img("achievements.svg", "GitHub achievements", "100%")),
+        row(img("impact.svg", "Impact by the numbers", "100%")),
+        row(*[link(p["url"], img("project-" + p["repo"] + ".svg", p["repo"] + ": " + p["desc"], "49%")) for p in PROJECTS]),
+        row(*[link(url, img(link_file(label), label, "13.4%")) for label, url, _ in LINKS]),
+        row(img("footer.svg", FOOTER, "100%")),
+    ]
+    return ("\n\n".join(rows) + "\n\n<!-- Every card is an animated SVG drawn by profile/render.py and refreshed daily by "
+            ".github/workflows/profile-cards.yml. Edit the script, not this file. -->\n")
 
 
 # ------------------------------------------------------------------------------------------------ main
